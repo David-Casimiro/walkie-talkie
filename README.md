@@ -2,7 +2,7 @@
 
 Walking Talking é um site de **comunicação por voz em tempo real**, estilo **walkie-talkie**, que roda direto no **GitHub Pages**, sem backend próprio.
 
-Os usuários escolhem um **nome**, entram numa **sala** e falam usando o botão **“Aperte para falar”** (push-to-talk). Só quem está na mesma sala ouve.
+Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou privada, com senha) e fala usando o botão **“Aperte para falar”** (push-to-talk). Só quem está na mesma sala ouve.
 
 ---
 
@@ -10,9 +10,11 @@ Os usuários escolhem um **nome**, entram numa **sala** e falam usando o botão 
 
 - ✅ Comunicação por **áudio em tempo real** (WebRTC)
 - ✅ Estilo **walkie-talkie (push-to-talk)** — funciona no celular e no PC
-- ✅ **Salas** independentes (Sala 1, Sala 2 ou outra sala com nome próprio)
+- ✅ Login por **e-mail e senha** (Firebase Auth), com criar conta e "Esqueci a senha"
+- ✅ **Salas de verdade**: criar sala (nome + senha opcional) ou entrar numa sala pelo nome
+- ✅ Salas **privadas com senha** (guardada só como hash SHA-256)
+- ✅ "Minhas salas": as salas que você criou ou entrou
 - ✅ Lista de usuários online na sala, com indicador de quem está falando
-- ✅ Login anônimo no Firebase (sem senha; o nome não identifica o usuário)
 - ✅ Instalável como app (PWA) e tema escuro seguindo o sistema
 - ✅ Funciona em **desktop e celular**
 
@@ -20,15 +22,18 @@ Os usuários escolhem um **nome**, entram numa **sala** e falam usando o botão 
 
 - **HTML5 / CSS3 / JavaScript**
 - **WebRTC** — transmissão de áudio (peer-to-peer, STUN do Google)
-- **Firebase Realtime Database** — sinalização e presença
-- **Firebase Auth (anônimo)** — identificação dos usuários
+- **Firebase Realtime Database** — sinalização, presença e salas
+- **Firebase Auth (e-mail/senha)** — contas dos usuários
 
 ## 🧭 Como funciona
 
-1. Ao abrir, o site faz login anônimo no Firebase.
-2. Ao entrar na sala, registra presença em `rooms/{sala}/users/{uid}` (removida ao sair ou fechar).
-3. A sinalização WebRTC (oferta/resposta/ICE) passa por `rooms/{sala}/signals/{uid}` no Realtime Database.
-4. Cada par de usuários abre uma `RTCPeerConnection`; o áudio vai direto entre eles.
-5. O microfone só transmite enquanto o botão está pressionado.
+1. Ao abrir, o site verifica a sessão (login por e-mail/senha).
+2. Na tela de salas, você cria uma sala (`rooms/{codigo}/meta`) ou entra numa existente; o índice fica em `users/{uid}/rooms/{codigo}`.
+3. Ao entrar na sala, registra presença em `rooms/{codigo}/users/{uid}` (removida ao sair ou fechar).
+4. A sinalização WebRTC (oferta/resposta/ICE) passa por `rooms/{codigo}/signals/{uid}` no Realtime Database.
+5. Cada par de usuários abre uma `RTCPeerConnection`; o áudio vai direto entre eles.
+6. O microfone só transmite enquanto o botão está pressionado — e só é pedido depois de entrar na sala.
+
+> A senha da sala afasta curiosos, mas não é segurança criptográfica contra um usuário autenticado determinado: as regras do banco permitem leitura a qualquer usuário autenticado.
 
 Site ao vivo: https://david-casimiro.github.io/walkie-talkie/
