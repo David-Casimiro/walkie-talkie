@@ -28,6 +28,13 @@ const SENHA_MINIMA_CONTA = 6;
 const SENHA_MINIMA_SALA = 4;
 const STUN_URL = "stun:stun.l.google.com:19302";
 const DURACAO_TOAST_MS = 4000;
+// Botão do fone: fala pelo fone desliga sozinha após 60 s, para não ficar
+// com o microfone aberto esquecido no bolso.
+const DURACAO_MAX_FALA_FONE_MS = 60000;
+const DURACAO_VIBRACAO_FONE_MS = 50;
+const TAXA_AMOSTRAGEM_AUDIO_SILENCIOSO_HZ = 8000;
+const DURACAO_AUDIO_SILENCIOSO_S = 1;
+const CHAVE_PREFERENCIA_FONE = "walking-talking-fone-ativo";
 
 // --- Estado ---
 let usuario = null; // { uid, name, room }
@@ -35,6 +42,9 @@ let authPronto = false;
 let modoCriarConta = false;
 let localStream = null;
 let falando = false;
+let foneAtivo = true;
+let audioSilencioso = null;
+let timerFalaFone = null;
 const peerConnections = new Map(); // peerUid -> RTCPeerConnection
 const remoteAudios = new Map(); // peerUid -> <audio>
 const pendingCandidates = new Map(); // peerUid -> [candidate]
@@ -402,6 +412,7 @@ async function entrarNaSalaAtiva(codigo, nomeExibicao, privada) {
   escutarUsuarios();
   escutarSinais();
   mostrarTela("app");
+  configurarBotaoFone();
   // Microfone DEPOIS de entrar na sala: se a permissão travar ou for negada,
   // a pessoa já está na sala e vê o aviso, em vez de ficar presa fora.
   pedirMicrofone();
@@ -423,6 +434,8 @@ async function pedirMicrofone() {
   }
   // Trilhas locais começam desligadas: só transmitem enquanto seguro o botão.
   localStream.getTracks().forEach((t) => { t.enabled = false; });
+  // O microfone só existe agora: garante a sessão de mídia do fone.
+  if (usuario && usuario.room) configurarBotaoFone();
 }
 
 async function registrarPresenca() {
@@ -435,6 +448,7 @@ async function registrarPresenca() {
 function sairDaSalaSilencioso() {
   if (!usuario || !usuario.room) return;
   pararDeFalar();
+  limparBotaoFone();
   fecharTodasConexoes();
   if (usersRef) { usersRef.remove().catch((e) => console.error(e)); usersRef.off(); usersRef = null; }
   if (usersListRef) { usersListRef.off(); usersListRef = null; }
@@ -643,12 +657,122 @@ function pararDeFalar() {
   falar(false);
 }
 
-function falar(ligando) {
+function falar(ligando, origem = "tela") {
   if (!localStream || ligando === falando) return;
   falando = ligando;
   localStream.getTracks().forEach((t) => { t.enabled = ligando; });
   $("btn-falar").classList.toggle("falando", ligando);
   $("btn-falar").textContent = ligando ? "🎤 Falando…" : "🎤 Aperte para falar";
+  sincronizarMediaSession();
+  if (timerFalaFone) { clearTimeout(timerFalaFone); timerFalaFone = null; }
+  if (origem !== "fone") return;
+  vibrarFone();
+  if (!ligando) return;
+  // Segurança do modo fone (alternar, sem segurar): desliga sozinho após
+  // 60 s para o microfone não ficar aberto esquecido no bolso.
+  timerFalaFone = setTimeout(() => {
+    falar(false, "fone");
+    toast("Fala encerrada automaticamente após 60 segundos. Toque no fone para falar de novo.");
+  }, DURACAO_MAX_FALA_FONE_MS);
+}
+
+function vibrarFone() {
+  if (!("vibrate" in navigator)) return;
+  try { navigator.vibrate(DURACAO_VIBRACAO_FONE_MS); } catch (err) { console.error(err); }
+}
+
+// --- Botão do fone de ouvido (Media Session API) ---
+// O navegador não entrega "apertou/soltou" do botão do fone, só um toque
+// (play/pause). Por isso o fone alterna: 1 toque liga, outro desliga.
+// Toque duplo no Android vira "nexttrack": sem handler, para não ligar e
+// desligar duas vezes. Toque longo chama o assistente do celular e não
+// chega ao site — limite do sistema, não do app.
+function alternarFalaFone() {
+  if (!foneAtivo || !usuario || !usuario.room) return;
+  if (!localStream) {
+    toast("Microfone indisponível: permita o acesso ao microfone para falar pelo fone.");
+    return;
+  }
+  falar(!falando, "fone");
+}
+
+function sincronizarMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  try {
+    navigator.mediaSession.playbackState = falando ? "playing" : "paused";
+  } catch (err) { console.error(err); }
+}
+
+function configurarBotaoFone() {
+  if (!("mediaSession" in navigator) || !foneAtivo) return false;
+  try {
+    const nomeSala = $("nome-sala").textContent.replace(/^🔒 Sala: /, "").replace(/^Sala: /, "");
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: "Walking Talking",
+      artist: nomeSala ? "Sala: " + nomeSala : "Walking Talking",
+      album: "Walking Talking",
+    });
+  } catch (err) { console.error(err); }
+  // play e pause chamam o mesmo alternar: o sistema envia um ou outro
+  // conforme o playbackState, e um toque sempre inverte o estado.
+  for (const acao of ["play", "pause"]) {
+    try { navigator.mediaSession.setActionHandler(acao, alternarFalaFone); } catch (err) { console.error(err); }
+  }
+  try { navigator.mediaSession.setActionHandler("stop", () => falar(false, "fone")); } catch (err) { console.error(err); }
+  sincronizarMediaSession();
+  iniciarAudioSilencioso();
+  return true;
+}
+
+function limparBotaoFone() {
+  if (timerFalaFone) { clearTimeout(timerFalaFone); timerFalaFone = null; }
+  if ("mediaSession" in navigator) {
+    try {
+      for (const acao of ["play", "pause", "stop"]) navigator.mediaSession.setActionHandler(acao, null);
+      navigator.mediaSession.playbackState = "none";
+      navigator.mediaSession.metadata = null;
+    } catch (err) { console.error(err); }
+  }
+  if (audioSilencioso) {
+    audioSilencioso.pause();
+    if (audioSilencioso.src.startsWith("blob:")) URL.revokeObjectURL(audioSilencioso.src);
+    audioSilencioso = null;
+  }
+}
+
+function escreverTextoWav(view, offset, texto) {
+  for (let i = 0; i < texto.length; i++) view.setUint8(offset + i, texto.charCodeAt(i));
+}
+
+function iniciarAudioSilencioso() {
+  if (audioSilencioso || !foneAtivo) return;
+  try {
+    // Áudio mudo em loop: mantém a sessão de mídia ativa para o sistema
+    // rotear o botão do fone para a página. Sem ele, com ninguém falando,
+    // não há mídia tocando e o botão pode não chegar ao site.
+    const amostras = TAXA_AMOSTRAGEM_AUDIO_SILENCIOSO_HZ * DURACAO_AUDIO_SILENCIOSO_S;
+    const buffer = new ArrayBuffer(44 + amostras * 2);
+    const view = new DataView(buffer);
+    escreverTextoWav(view, 0, "RIFF");
+    view.setUint32(4, 36 + amostras * 2, true);
+    escreverTextoWav(view, 8, "WAVE");
+    escreverTextoWav(view, 12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // mono
+    view.setUint32(24, TAXA_AMOSTRAGEM_AUDIO_SILENCIOSO_HZ, true);
+    view.setUint32(28, TAXA_AMOSTRAGEM_AUDIO_SILENCIOSO_HZ * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    escreverTextoWav(view, 36, "data");
+    view.setUint32(40, amostras * 2, true);
+    audioSilencioso = new Audio(URL.createObjectURL(new Blob([buffer], { type: "audio/wav" })));
+    audioSilencioso.loop = true;
+    audioSilencioso.muted = true;
+    audioSilencioso.volume = 0;
+    const promessa = audioSilencioso.play();
+    if (promessa) promessa.catch((err) => console.error("Áudio silencioso:", err));
+  } catch (err) { console.error(err); }
 }
 
 // --- Ligações de interface (todas no nível superior, uma única vez) ---
@@ -667,6 +791,28 @@ btnFalar.addEventListener("pointerup", () => falar(false));
 btnFalar.addEventListener("pointerleave", () => falar(false));
 btnFalar.addEventListener("pointercancel", () => falar(false));
 btnFalar.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// Preferência do botão do fone: ligada por padrão, guardada no aparelho.
+const chkFone = $("chk-fone");
+if (chkFone) {
+  try {
+    const salvo = localStorage.getItem(CHAVE_PREFERENCIA_FONE);
+    if (salvo !== null) foneAtivo = salvo === "true";
+  } catch (err) { console.error(err); }
+  chkFone.checked = foneAtivo;
+  if (!("mediaSession" in navigator)) {
+    chkFone.disabled = true;
+    $("dica-fone").textContent = "Este navegador não entrega o botão do fone para o site.";
+  }
+  chkFone.addEventListener("change", () => {
+    foneAtivo = chkFone.checked;
+    try { localStorage.setItem(CHAVE_PREFERENCIA_FONE, String(foneAtivo)); } catch (err) { console.error(err); }
+    if (!foneAtivo) falar(false, "fone");
+    if (foneAtivo && usuario && usuario.room) configurarBotaoFone();
+    else limparBotaoFone();
+    toast(foneAtivo ? "Botão do fone ativado." : "Botão do fone desativado.");
+  });
+}
 
 // Registra o service worker para instalar o site como app (PWA).
 if ("serviceWorker" in navigator) {

@@ -130,6 +130,17 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 
 .dica { text-align: center; margin: 0.5rem 0; }
 
+.opcao-fone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.opcao-fone input { width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--verde); }
+
 /* Botão de falar: grande, na zona do polegar, embaixo. */
 #btn-falar {
   min-height: 96px;

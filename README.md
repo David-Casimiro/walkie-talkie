@@ -15,6 +15,7 @@ Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou priva
 - ✅ Salas **privadas com senha** (guardada só como hash SHA-256)
 - ✅ "Minhas salas": as salas que você criou ou entrou
 - ✅ Lista de usuários online na sala, com indicador de quem está falando
+- ✅ Botão do fone de ouvido para falar: 1 toque liga o microfone, outro desliga (Media Session API), com vibração, desligamento automático após 60 s e opção para desativar na tela da sala
 - ✅ Instalável como app (PWA) e tema escuro seguindo o sistema
 - ✅ Funciona em **desktop e celular**
 
@@ -32,7 +33,7 @@ Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou priva
 3. Ao entrar na sala, registra presença em `rooms/{codigo}/users/{uid}` (removida ao sair ou fechar).
 4. A sinalização WebRTC (oferta/resposta/ICE) passa por `rooms/{codigo}/signals/{uid}` no Realtime Database.
 5. Cada par de usuários abre uma `RTCPeerConnection`; o áudio vai direto entre eles.
-6. O microfone só transmite enquanto o botão está pressionado — e só é pedido depois de entrar na sala.
+6. O microfone só transmite enquanto o botão está pressionado — e só é pedido depois de entrar na sala. Pelo botão do fone, 1 toque liga e outro desliga; a fala pelo fone desliga sozinha após 60 segundos e pode ser desativada na tela da sala. Toque longo no botão do fone chama o assistente do celular e não chega ao site.
 
 > A senha da sala afasta curiosos, mas não é segurança criptográfica contra um usuário autenticado determinado: as regras do banco permitem leitura a qualquer usuário autenticado.
 
