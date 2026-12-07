@@ -14,32 +14,71 @@
   <main>
     <div id="banner-erro" role="alert"></div>
 
-    <!-- Login -->
+    <!-- 1. Login / criar conta -->
     <section id="tela-login" class="card">
       <h1>Walking Talking</h1>
-      <p class="pequeno">Conversa por voz em tempo real. Escolha um nome e uma sala para falar.</p>
+      <p class="pequeno">Conversa por voz em tempo real. Entre com sua conta para criar ou entrar em salas.</p>
       <p id="status-conexao" class="pequeno">Conectando…</p>
-      <form id="form-entrar">
-        <label for="nome">Seu nome</label>
-        <input id="nome" type="text" required maxlength="30" placeholder="Ex.: David" autocomplete="nickname" />
-        <label for="sala">Sala</label>
-        <select id="sala">
-          <option value="sala1">Sala 1</option>
-          <option value="sala2">Sala 2</option>
-          <option value="outra">Outra sala…</option>
-        </select>
-        <label id="rotulo-sala-personalizada" for="sala-personalizada" class="oculto">Nome da sala</label>
-        <input id="sala-personalizada" type="text" maxlength="40" placeholder="Ex.: familia" class="oculto" />
-        <button id="btn-entrar" type="submit" disabled>Entrar</button>
+      <form id="form-auth">
+        <div id="campo-nome-exibicao" class="oculto">
+          <label for="nome-exibicao">Seu nome</label>
+          <input id="nome-exibicao" type="text" maxlength="30" placeholder="Ex.: David" autocomplete="nickname" />
+        </div>
+        <label for="email">E-mail</label>
+        <input id="email" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+        <label for="senha">Senha</label>
+        <input id="senha" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres" autocomplete="current-password" />
+        <button id="btn-entrar-auth" type="submit" disabled>Entrar</button>
       </form>
+      <button id="btn-alternar-modo" type="button" class="link">Não tenho conta — criar uma</button>
+      <button id="btn-esqueci-senha" type="button" class="link">Esqueci a senha</button>
     </section>
 
-    <!-- App -->
+    <!-- 2. Salas -->
+    <section id="tela-salas" class="oculto">
+      <header class="linha-topo">
+        <h2>Olá, <span id="nome-usuario"></span></h2>
+        <button id="btn-sair-conta" type="button" class="secundario pequeno-botao">Sair da conta</button>
+      </header>
+
+      <section class="card">
+        <h3>Minhas salas</h3>
+        <ul id="lista-salas"></ul>
+        <p id="lista-salas-vazia" class="pequeno">Você ainda não tem salas. Crie uma ou entre numa sala abaixo.</p>
+      </section>
+
+      <section class="card">
+        <h3>Nova sala</h3>
+        <form id="form-nova-sala">
+          <label for="nova-sala-nome">Nome da sala</label>
+          <input id="nova-sala-nome" type="text" required minlength="3" maxlength="40" placeholder="Ex.: Família" />
+          <label for="nova-sala-senha">Senha (opcional — deixa a sala privada)</label>
+          <input id="nova-sala-senha" type="password" minlength="4" placeholder="Mínimo de 4 caracteres" autocomplete="new-password" />
+          <label for="nova-sala-senha-confirmar">Confirmar senha</label>
+          <input id="nova-sala-senha-confirmar" type="password" minlength="4" placeholder="Repita a senha" autocomplete="new-password" />
+          <button id="btn-criar-sala" type="submit">Criar sala</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h3>Entrar numa sala</h3>
+        <form id="form-entrar-sala">
+          <label for="entrar-sala-nome">Nome da sala</label>
+          <input id="entrar-sala-nome" type="text" required minlength="3" maxlength="40" placeholder="Ex.: Família" />
+          <label for="entrar-sala-senha">Senha (só se a sala for privada)</label>
+          <input id="entrar-sala-senha" type="password" placeholder="Deixe em branco se a sala for aberta" autocomplete="current-password" />
+          <button id="btn-entrar-sala" type="submit">Entrar na sala</button>
+        </form>
+      </section>
+    </section>
+
+    <!-- 3. Conversa -->
     <section id="tela-app" class="oculto">
       <header class="barra-sala">
         <h2 id="nome-sala"></h2>
-        <button id="btn-sair" type="button" class="secundario">Sair</button>
+        <button id="btn-sair" type="button" class="secundario">Sair da sala</button>
       </header>
+      <button id="btn-sair-conta-app" type="button" class="link">Sair da conta</button>
 
       <section class="card">
         <h3>Quem está na sala</h3>
