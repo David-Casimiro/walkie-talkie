@@ -1,10 +1,20 @@
 // Walking Talking — conversa por voz em tempo real (WebRTC + Firebase Realtime Database).
-// Fluxo: login anônimo -> entrar numa sala -> sinalização via RTDB ->
-// RTCPeerConnection por parceiro -> push-to-talk com o microfone.
+// Fluxo: login por e-mail/senha -> tela de salas (criar/entrar) -> conversa na sala.
+// Na sala: sinalização via RTDB -> RTCPeerConnection por parceiro -> push-to-talk.
 //
-// O uid anônimo identifica o usuário (nunca o nome: dois "David" não
+// O uid da conta identifica o usuário (nunca o nome: dois "David" não
 // podem se sobrescrever). Quem inicia a oferta é quem tem o uid menor,
 // para não haver duas ofertas ao mesmo tempo (glare).
+//
+// Senha de sala: guarda-se SÓ o hash SHA-256 em rooms/{codigo}/meta.passwordHash,
+// nunca a senha em texto claro. Limite conhecido: as regras do banco permitem
+// leitura a qualquer usuário autenticado, então a senha afasta curiosos, mas
+// não é segurança criptográfica contra um usuário autenticado determinado.
+//
+// Higiene de listeners: toda referência de listener fica guardada (usersListRef,
+// signalsRef, minhasSalasRef) e recebe .off() ao sair da sala ou da conta.
+// onAuthStateChanged é registrado UMA vez, no nível superior — nunca dentro
+// de outro listener — para não duplicar a cada login/logout.
 
 const $ = (id) => document.getElementById(id);
 const banner = $("banner-erro");
@@ -12,22 +22,28 @@ const toastEl = $("toast");
 
 // --- Constantes ---
 const TAMANHO_MAX_NOME = 30;
+const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
+const SENHA_MINIMA_CONTA = 6;
+const SENHA_MINIMA_SALA = 4;
 const STUN_URL = "stun:stun.l.google.com:19302";
-const SALA_OUTRA = "outra";
 const DURACAO_TOAST_MS = 4000;
 
 // --- Estado ---
 let usuario = null; // { uid, name, room }
+let authPronto = false;
+let modoCriarConta = false;
 let localStream = null;
 let falando = false;
-let pronto = false; // login anônimo concluído
 const peerConnections = new Map(); // peerUid -> RTCPeerConnection
 const remoteAudios = new Map(); // peerUid -> <audio>
 const pendingCandidates = new Map(); // peerUid -> [candidate]
 const usuariosConhecidos = new Map(); // peerUid -> { name }
-let usersRef = null;
-let signalsRef = null;
+let usersRef = null; // rooms/{sala}/users/{uid} (presença)
+let usersListRef = null; // rooms/{sala}/users (lista)
+let signalsRef = null; // rooms/{sala}/signals/{uid}
+let minhasSalasRef = null; // users/{uid}/rooms
+let renderSalasToken = 0; // invalida leituras de meta de uma renderização antiga
 
 // --- Utilidades de interface ---
 function mostrarErro(msg) {
@@ -45,10 +61,15 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.style.display = "none"; }, DURACAO_TOAST_MS);
 }
+function mostrarTela(nome) {
+  for (const tela of ["tela-login", "tela-salas", "tela-app"]) {
+    $(tela).classList.toggle("oculto", tela !== "tela-" + nome);
+  }
+}
 
 // --- Firebase ---
 // Sem initializeApp, firebase.database() lança erro ao carregar o script e
-// nenhum listener é ligado — o botão Entrar fica morto, sem erro visível.
+// nenhum listener é ligado — os botões ficam mortos, sem erro visível.
 let db = null;
 let auth = null;
 try {
@@ -66,66 +87,313 @@ window.addEventListener("error", (e) => {
   if (e?.message) mostrarErro("Erro: " + e.message);
 });
 
-async function conectarAnonimo() {
-  if (!auth) return;
+// --- Autenticação (e-mail/senha) ---
+const ERROS_AUTH = {
+  "auth/invalid-email": "E-mail inválido. Confira e tente de novo.",
+  "auth/invalid-credential": "E-mail ou senha incorretos.",
+  "auth/user-not-found": "Não há conta com esse e-mail.",
+  "auth/wrong-password": "Senha incorreta.",
+  "auth/email-already-in-use": "Já existe uma conta com esse e-mail. Tente entrar.",
+  "auth/weak-password": "Senha fraca: use pelo menos 6 caracteres.",
+  "auth/too-many-requests": "Muitas tentativas. Aguarde um pouco e tente de novo.",
+  "auth/network-request-failed": "Sem conexão com a internet. Verifique e tente de novo.",
+  "auth/user-disabled": "Essa conta foi desativada.",
+  "auth/operation-not-allowed": "Login por e-mail/senha não está ativado. Avise o suporte.",
+};
+function traduzirErroAuth(err) {
+  return ERROS_AUTH[err?.code] || "Não foi possível concluir. Verifique os dados e tente de novo.";
+}
+
+function atualizarBotoesAuth() {
+  $("btn-entrar-auth").disabled = !authPronto;
+  $("btn-esqueci-senha").disabled = !authPronto;
+}
+
+function alternarModoAuth() {
+  modoCriarConta = !modoCriarConta;
+  $("campo-nome-exibicao").classList.toggle("oculto", !modoCriarConta);
+  $("btn-entrar-auth").textContent = modoCriarConta ? "Criar minha conta" : "Entrar";
+  $("btn-alternar-modo").textContent = modoCriarConta
+    ? "Já tenho conta — entrar"
+    : "Não tenho conta — criar uma";
+  $("senha").autocomplete = modoCriarConta ? "new-password" : "current-password";
+  limparErro();
+}
+
+async function enviarAuth(event) {
+  if (event) event.preventDefault();
+  limparErro();
+  if (!auth || !authPronto) { mostrarErro("Ainda conectando… aguarde um instante."); return; }
+  const email = $("email").value.trim();
+  const senha = $("senha").value;
+  if (!email || !senha) { mostrarErro("Digite e-mail e senha."); return; }
+  if (senha.length < SENHA_MINIMA_CONTA) {
+    mostrarErro("A senha precisa ter pelo menos 6 caracteres.");
+    return;
+  }
+  const btn = $("btn-entrar-auth");
+  btn.disabled = true;
+  const textoOriginal = btn.textContent;
+  btn.textContent = modoCriarConta ? "Criando conta…" : "Entrando…";
   try {
-    const cred = await auth.signInAnonymously();
-    usuario = { uid: cred.user.uid, name: "", room: "" };
-    pronto = true;
-    $("status-conexao").textContent = "Conectado. Escolha um nome e uma sala.";
-    $("btn-entrar").disabled = false;
+    if (modoCriarConta) {
+      const nome = $("nome-exibicao").value.trim().slice(0, TAMANHO_MAX_NOME);
+      if (!nome) { mostrarErro("Digite seu nome para criar a conta."); return; }
+      const cred = await auth.createUserWithEmailAndPassword(email, senha);
+      await cred.user.updateProfile({ displayName: nome });
+      await db.ref(`users/${cred.user.uid}/profile`).set({ name: nome });
+      toast("Conta criada. Bem-vindo, " + nome + "!");
+    } else {
+      await auth.signInWithEmailAndPassword(email, senha);
+    }
+    // onAuthStateChanged leva para a tela de salas.
   } catch (err) {
     console.error(err);
-    $("status-conexao").textContent = "";
-    mostrarErro("Não foi possível conectar. Verifique a internet e recarregue a página.");
+    mostrarErro(traduzirErroAuth(err));
+  } finally {
+    btn.disabled = !authPronto;
+    btn.textContent = textoOriginal;
   }
 }
 
-// --- Sala ---
-function normalizarSala(nome) {
-  return String(nome || "").trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-}
-function salaEscolhida() {
-  const sel = $("sala").value;
-  if (sel !== SALA_OUTRA) return sel;
-  return normalizarSala($("sala-personalizada").value);
+async function esqueciSenha() {
+  limparErro();
+  if (!auth || !authPronto) { mostrarErro("Ainda conectando… aguarde um instante."); return; }
+  const email = $("email").value.trim();
+  if (!email) { mostrarErro("Digite seu e-mail acima para receber o link de redefinição."); return; }
+  try {
+    await auth.sendPasswordResetEmail(email);
+    toast("E-mail de redefinição enviado (pode demorar alguns minutos). Se o e-mail não existir, nenhum e-mail é enviado.");
+  } catch (err) {
+    console.error(err);
+    mostrarErro(traduzirErroAuth(err));
+  }
 }
 
-// --- Entrar / sair ---
-async function entrar(event) {
+async function carregarPerfil(user) {
+  let nome = user.displayName || "";
+  try {
+    const snap = await db.ref(`users/${user.uid}/profile`).get();
+    if (snap.exists() && snap.val().name) nome = snap.val().name;
+  } catch (err) {
+    console.error(err);
+  }
+  if (!nome) nome = (user.email || "você").split("@")[0];
+  return nome;
+}
+
+// Registrado uma única vez, no nível superior.
+if (auth) {
+  auth.onAuthStateChanged(async (user) => {
+    if (user) {
+      usuario = { uid: user.uid, name: "", room: "" };
+      usuario.name = await carregarPerfil(user);
+      $("nome-usuario").textContent = usuario.name;
+      mostrarTela("salas");
+      carregarMinhasSalas();
+    } else {
+      usuario = null;
+      mostrarTela("login");
+    }
+    authPronto = true;
+    $("status-conexao").textContent = user ? "" : "Conectado. Entre com sua conta.";
+    atualizarBotoesAuth();
+  });
+}
+
+async function sairDaConta() {
+  limparErro();
+  sairDaSalaSilencioso();
+  if (minhasSalasRef) { minhasSalasRef.off(); minhasSalasRef = null; }
+  try {
+    await auth.signOut();
+    toast("Você saiu da conta.");
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Não foi possível sair da conta. Tente de novo.");
+  }
+}
+
+// --- Salas ---
+function normalizarSala(nome) {
+  return String(nome || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "");
+}
+
+// SHA-256 em hexadecimal. Só o hash vai para o banco, nunca a senha.
+async function hashSenha(senha) {
+  if (!window.crypto?.subtle) throw new Error("Este navegador não suporta hash de senha.");
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(senha));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function registrarSalaNoIndice(codigo) {
+  await db.ref(`users/${usuario.uid}/rooms/${codigo}`).set(true);
+}
+
+async function criarSala(event) {
   if (event) event.preventDefault();
   limparErro();
-  if (!pronto || !usuario) { mostrarErro("Ainda conectando… aguarde um instante."); return; }
-  const nome = $("nome").value.trim().slice(0, TAMANHO_MAX_NOME);
-  if (!nome) { mostrarErro("Digite seu nome."); return; }
-  const sala = salaEscolhida();
-  if (!sala) { mostrarErro("Escolha ou digite o nome da sala."); return; }
+  if (!usuario) { mostrarErro("Entre com sua conta primeiro."); return; }
+  const nome = $("nova-sala-nome").value.trim();
+  const senha = $("nova-sala-senha").value;
+  const confirmar = $("nova-sala-senha-confirmar").value;
+  if (nome.length < TAMANHO_MIN_SALA || nome.length > TAMANHO_MAX_SALA) {
+    mostrarErro("O nome da sala precisa ter de 3 a 40 caracteres.");
+    return;
+  }
+  const codigo = normalizarSala(nome);
+  if (!codigo) { mostrarErro("O nome da sala precisa ter letras ou números."); return; }
+  if (senha) {
+    if (senha.length < SENHA_MINIMA_SALA) {
+      mostrarErro("A senha da sala precisa ter pelo menos 4 caracteres.");
+      return;
+    }
+    if (senha !== confirmar) { mostrarErro("As senhas não conferem."); return; }
+  }
+  const btn = $("btn-criar-sala");
+  btn.disabled = true;
+  btn.textContent = "Criando…";
+  try {
+    const metaRef = db.ref(`rooms/${codigo}/meta`);
+    const existe = await metaRef.get();
+    if (existe.exists()) { mostrarErro("Já existe uma sala com esse nome."); return; }
+    const passwordHash = senha ? await hashSenha(senha) : null;
+    await metaRef.set({
+      name: nome,
+      ownerUid: usuario.uid,
+      createdAt: firebase.database.ServerValue.TIMESTAMP,
+      private: Boolean(senha),
+      passwordHash,
+    });
+    await registrarSalaNoIndice(codigo);
+    $("form-nova-sala").reset();
+    toast("Sala criada: " + nome);
+    await entrarNaSalaAtiva(codigo, nome, Boolean(senha));
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Não foi possível criar a sala. Verifique a internet e tente de novo.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Criar sala";
+  }
+}
 
-  const btn = $("btn-entrar");
+async function entrarNaSalaPorNome(event) {
+  if (event) event.preventDefault();
+  limparErro();
+  if (!usuario) { mostrarErro("Entre com sua conta primeiro."); return; }
+  const nome = $("entrar-sala-nome").value.trim();
+  const senha = $("entrar-sala-senha").value;
+  const codigo = normalizarSala(nome);
+  if (!codigo) { mostrarErro("Digite o nome da sala."); return; }
+  const btn = $("btn-entrar-sala");
   btn.disabled = true;
   btn.textContent = "Entrando…";
-  usuario.name = nome;
-  usuario.room = sala;
-  $("nome-sala").textContent = "Sala: " + sala;
+  try {
+    const snap = await db.ref(`rooms/${codigo}/meta`).get();
+    if (!snap.exists()) { mostrarErro("Sala não encontrada."); return; }
+    const meta = snap.val();
+    if (meta.private) {
+      if (!senha) { mostrarErro("Essa sala é privada. Digite a senha."); return; }
+      if ((await hashSenha(senha)) !== meta.passwordHash) {
+        mostrarErro("Senha incorreta.");
+        return;
+      }
+    }
+    await registrarSalaNoIndice(codigo);
+    $("form-entrar-sala").reset();
+    await entrarNaSalaAtiva(codigo, meta.name, Boolean(meta.private));
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Entrar na sala";
+  }
+}
 
+// Entrar pela lista "Minhas salas": quem já é membro não precisa da senha.
+async function entrarNaSalaPorCodigo(codigo) {
+  limparErro();
+  if (!usuario) { mostrarErro("Entre com sua conta primeiro."); return; }
+  try {
+    const snap = await db.ref(`rooms/${codigo}/meta`).get();
+    if (!snap.exists()) {
+      await db.ref(`users/${usuario.uid}/rooms/${codigo}`).remove();
+      mostrarErro("Essa sala não existe mais.");
+      return;
+    }
+    const meta = snap.val();
+    await entrarNaSalaAtiva(codigo, meta.name, Boolean(meta.private));
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+  }
+}
+
+function carregarMinhasSalas() {
+  if (minhasSalasRef) minhasSalasRef.off();
+  minhasSalasRef = db.ref(`users/${usuario.uid}/rooms`);
+  minhasSalasRef.on("value", (snap) => {
+    const codigos = Object.keys(snap.val() || {});
+    renderizarMinhasSalas(codigos);
+  });
+}
+
+async function renderizarMinhasSalas(codigos) {
+  const token = ++renderSalasToken;
+  const lista = $("lista-salas");
+  lista.innerHTML = "";
+  $("lista-salas-vazia").classList.toggle("oculto", codigos.length > 0);
+  for (const codigo of codigos) {
+    let meta = null;
+    try {
+      const snap = await db.ref(`rooms/${codigo}/meta`).get();
+      meta = snap.exists() ? snap.val() : null;
+    } catch (err) {
+      console.error(err);
+    }
+    if (token !== renderSalasToken) return; // uma renderização mais nova assumiu
+    const li = document.createElement("li");
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "item-sala";
+    const cadeado = document.createElement("span");
+    cadeado.className = "cadeado";
+    cadeado.textContent = meta?.private ? "🔒" : "🔓";
+    const nome = document.createElement("span");
+    nome.className = "nome";
+    nome.textContent = meta?.name || codigo;
+    botao.append(cadeado, nome);
+    botao.addEventListener("click", () => entrarNaSalaPorCodigo(codigo));
+    li.appendChild(botao);
+    lista.appendChild(li);
+  }
+}
+
+// --- Conversa na sala ---
+async function entrarNaSalaAtiva(codigo, nomeExibicao, privada) {
+  usuario.room = codigo;
+  $("nome-sala").textContent = (privada ? "🔒 " : "") + "Sala: " + nomeExibicao;
   try {
     await registrarPresenca();
   } catch (err) {
     console.error(err);
     mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
-    btn.disabled = false;
-    btn.textContent = "Entrar";
+    usuario.room = "";
     return;
   }
   escutarUsuarios();
   escutarSinais();
-
-  $("tela-login").classList.add("oculto");
-  $("tela-app").classList.remove("oculto");
-  btn.disabled = false;
-  btn.textContent = "Entrar";
+  mostrarTela("app");
   // Microfone DEPOIS de entrar na sala: se a permissão travar ou for negada,
-  // a pessoa já está na sala e vê o aviso, em vez de ficar presa no login.
+  // a pessoa já está na sala e vê o aviso, em vez de ficar presa fora.
   pedirMicrofone();
 }
 
@@ -153,25 +421,33 @@ async function registrarPresenca() {
   usersRef.onDisconnect().remove();
 }
 
-function sair() {
+// Limpeza completa da sala, sem trocar de tela (usado ao sair da conta).
+function sairDaSalaSilencioso() {
+  if (!usuario || !usuario.room) return;
   pararDeFalar();
   fecharTodasConexoes();
   if (usersRef) { usersRef.remove().catch((e) => console.error(e)); usersRef.off(); usersRef = null; }
+  if (usersListRef) { usersListRef.off(); usersListRef = null; }
   if (signalsRef) { signalsRef.off(); signalsRef = null; }
   if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-  const btnFalarSair = $("btn-falar");
-  btnFalarSair.disabled = false;
-  btnFalarSair.textContent = "🎤 Aperte para falar";
+  const btnFalar = $("btn-falar");
+  btnFalar.disabled = false;
+  btnFalar.textContent = "🎤 Aperte para falar";
   usuariosConhecidos.clear();
-  $("tela-app").classList.add("oculto");
-  $("tela-login").classList.remove("oculto");
-  $("btn-entrar").disabled = !pronto;
+  usuario.room = "";
+}
+
+function sairDaSala() {
+  sairDaSalaSilencioso();
+  mostrarTela("salas");
   toast("Você saiu da sala.");
 }
 
 // --- Lista de usuários ---
 function escutarUsuarios() {
-  db.ref(`rooms/${usuario.room}/users`).on("value", (snap) => {
+  if (usersListRef) usersListRef.off();
+  usersListRef = db.ref(`rooms/${usuario.room}/users`);
+  usersListRef.on("value", (snap) => {
     const usuarios = snap.val() || {};
     const idsAgora = new Set(Object.keys(usuarios));
     // Quem saiu: fecha a conexão dele.
@@ -233,6 +509,7 @@ function enviarSinal(paraUid, carga) {
 }
 
 function escutarSinais() {
+  if (signalsRef) signalsRef.off();
   signalsRef = db.ref(`rooms/${usuario.room}/signals/${usuario.uid}`);
   signalsRef.on("child_added", async (snap) => {
     const sinal = snap.val();
@@ -364,16 +641,15 @@ function falar(ligando) {
   $("btn-falar").textContent = ligando ? "🎤 Falando…" : "🎤 Aperte para falar";
 }
 
-// --- Ligações de interface ---
-$("form-entrar").addEventListener("submit", entrar);
-$("btn-sair").addEventListener("click", sair);
-
-$("sala").addEventListener("change", () => {
-  const outra = $("sala").value === SALA_OUTRA;
-  $("rotulo-sala-personalizada").classList.toggle("oculto", !outra);
-  $("sala-personalizada").classList.toggle("oculto", !outra);
-  if (outra) $("sala-personalizada").focus();
-});
+// --- Ligações de interface (todas no nível superior, uma única vez) ---
+$("form-auth").addEventListener("submit", enviarAuth);
+$("btn-alternar-modo").addEventListener("click", alternarModoAuth);
+$("btn-esqueci-senha").addEventListener("click", esqueciSenha);
+$("form-nova-sala").addEventListener("submit", criarSala);
+$("form-entrar-sala").addEventListener("submit", entrarNaSalaPorNome);
+$("btn-sair").addEventListener("click", sairDaSala);
+$("btn-sair-conta").addEventListener("click", sairDaConta);
+$("btn-sair-conta-app").addEventListener("click", sairDaConta);
 
 const btnFalar = $("btn-falar");
 btnFalar.addEventListener("pointerdown", (e) => { e.preventDefault(); falar(true); });
@@ -388,5 +664,3 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch((err) => console.error("SW:", err));
   });
 }
-
-conectarAnonimo();
