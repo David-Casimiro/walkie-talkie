@@ -1,4 +1,4 @@
-// WalkTalk — walkie-talkie web com WebRTC + Firebase Realtime Database.
+// Walking Talking — conversa por voz em tempo real (WebRTC + Firebase Realtime Database).
 // Fluxo: login anônimo -> entrar numa sala -> sinalização via RTDB ->
 // RTCPeerConnection por parceiro -> push-to-talk com o microfone.
 //
@@ -47,10 +47,27 @@ function toast(msg) {
 }
 
 // --- Firebase ---
-const db = firebase.database();
-const auth = firebase.auth();
+// Sem initializeApp, firebase.database() lança erro ao carregar o script e
+// nenhum listener é ligado — o botão Entrar fica morto, sem erro visível.
+let db = null;
+let auth = null;
+try {
+  if (typeof firebase === "undefined") throw new Error("SDK do Firebase não carregou.");
+  if (typeof firebaseConfig === "undefined") throw new Error("Configuração do Firebase ausente.");
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  auth = firebase.auth();
+} catch (err) {
+  console.error(err);
+  mostrarErro("Não foi possível iniciar o Firebase. Verifique a internet e recarregue a página.");
+}
+// Erro inesperado (ex.: CDN fora do ar) aparece na tela, nunca em silêncio.
+window.addEventListener("error", (e) => {
+  if (e?.message) mostrarErro("Erro: " + e.message);
+});
 
 async function conectarAnonimo() {
+  if (!auth) return;
   try {
     const cred = await auth.signInAnonymously();
     usuario = { uid: cred.user.uid, name: "", room: "" };
@@ -87,25 +104,19 @@ async function entrar(event) {
   const btn = $("btn-entrar");
   btn.disabled = true;
   btn.textContent = "Entrando…";
-  try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-  } catch (err) {
-    console.error(err);
-    mostrarErro("Não foi possível acessar o microfone. Permita o acesso ao microfone no navegador e tente de novo.");
-    btn.disabled = false;
-    btn.textContent = "Entrar";
-    return;
-  }
-  // Trilhas locais começam desligadas: só transmitem enquanto seguro o botão.
-  localStream.getTracks().forEach((t) => { t.enabled = false; });
-
   usuario.name = nome;
   usuario.room = sala;
   $("nome-sala").textContent = "Sala: " + sala;
 
-  await registrarPresenca();
+  try {
+    await registrarPresenca();
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+    btn.disabled = false;
+    btn.textContent = "Entrar";
+    return;
+  }
   escutarUsuarios();
   escutarSinais();
 
@@ -113,6 +124,27 @@ async function entrar(event) {
   $("tela-app").classList.remove("oculto");
   btn.disabled = false;
   btn.textContent = "Entrar";
+  // Microfone DEPOIS de entrar na sala: se a permissão travar ou for negada,
+  // a pessoa já está na sala e vê o aviso, em vez de ficar presa no login.
+  pedirMicrofone();
+}
+
+// Pede o microfone sem travar a entrada na sala.
+async function pedirMicrofone() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+  } catch (err) {
+    console.error(err);
+    mostrarErro("Microfone indisponível: permita o acesso ao microfone no navegador para falar. Você continua ouvindo a sala.");
+    const btnFalar = $("btn-falar");
+    btnFalar.disabled = true;
+    btnFalar.textContent = "🎤 Microfone indisponível";
+    return;
+  }
+  // Trilhas locais começam desligadas: só transmitem enquanto seguro o botão.
+  localStream.getTracks().forEach((t) => { t.enabled = false; });
 }
 
 async function registrarPresenca() {
@@ -127,6 +159,9 @@ function sair() {
   if (usersRef) { usersRef.remove().catch((e) => console.error(e)); usersRef.off(); usersRef = null; }
   if (signalsRef) { signalsRef.off(); signalsRef = null; }
   if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+  const btnFalarSair = $("btn-falar");
+  btnFalarSair.disabled = false;
+  btnFalarSair.textContent = "🎤 Aperte para falar";
   usuariosConhecidos.clear();
   $("tela-app").classList.add("oculto");
   $("tela-login").classList.remove("oculto");
