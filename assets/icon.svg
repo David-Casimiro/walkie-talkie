@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="WalkTalk">
+  <rect width="120" height="120" rx="28" fill="#16a34a"/>
+  <rect x="48" y="22" width="24" height="42" rx="12" fill="#ffffff"/>
+  <path d="M48 66a12 12 0 0 0 24 0" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <line x1="60" y1="78" x2="60" y2="92" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <line x1="46" y1="92" x2="74" y2="92" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="34" cy="34" r="4" fill="#ffffff" opacity="0.7"/>
+  <circle cx="86" cy="34" r="4" fill="#ffffff" opacity="0.7"/>
+</svg>
