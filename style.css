@@ -1,31 +1,173 @@
-body {
-  font-family: Arial, sans-serif;
-  background: #111;
-  color: white;
-  text-align: center;
+/* WalkTalk — mobile-first, tema claro/escuro seguindo o sistema */
+:root {
+  --verde: #16a34a;
+  --verde-escuro: #15803d;
+  --vermelho: #dc2626;
+  --fundo: #f1f5f9;
+  --cartao: #ffffff;
+  --texto: #0f172a;
+  --texto-suave: #475569;
+  --borda: #cbd5e1;
+  --raio: 12px;
+  color-scheme: light;
 }
 
-input, select, button {
-  padding: 10px;
-  margin: 5px;
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+  line-height: 1.5;
+  min-height: 100dvh;
+}
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 1rem;
+  padding-top: calc(1rem + env(safe-area-inset-top));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.25rem; margin: 0; }
+h3 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+footer { margin-top: auto; text-align: center; }
+
+.card {
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+label { display: block; font-size: 0.9rem; margin: 0.6rem 0 0.25rem; }
+
+input, select {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: var(--cartao);
+  color: var(--texto);
 }
 
 button {
-  cursor: pointer;
-  font-size: 16px;
-}
-
-.hidden {
-  display: none;
-}
-
-#talkBtn {
-  background: red;
   border: none;
-  color: white;
-  border-radius: 10px;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  min-height: 44px;
+  cursor: pointer;
+  background: var(--verde);
+  color: #fff;
+  width: 100%;
+  margin-top: 0.75rem;
+  touch-action: none;
 }
 
-#talkBtn:active {
-  background: green;
+button:hover { background: var(--verde-escuro); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+button.secundario { background: #e2e8f0; color: var(--texto); }
+button.secundario:hover { background: #cbd5e1; }
+
+.barra-sala {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.barra-sala button { width: auto; margin-top: 0; padding: 0.5rem 1rem; }
+
+.dica { text-align: center; margin: 0.5rem 0; }
+
+/* Botão de falar: grande, na zona do polegar, embaixo. */
+#btn-falar {
+  min-height: 96px;
+  border-radius: 999px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  background: var(--vermelho);
+  margin-top: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#btn-falar.falando { background: var(--verde); transform: scale(0.98); }
+
+#lista-usuarios { list-style: none; margin: 0; padding: 0; }
+#lista-usuarios li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--borda);
+  min-height: 44px;
+}
+#lista-usuarios li:first-child { border-top: none; }
+#lista-usuarios .bolinha {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--verde);
+  flex-shrink: 0;
+}
+#lista-usuarios li.falando .bolinha { background: var(--vermelho); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25); }
+#lista-usuarios .nome { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lista-usuarios .rotulo-falando { font-size: 0.85rem; color: var(--vermelho); font-weight: 700; }
+
+#banner-erro {
+  display: none;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  border-radius: var(--raio);
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+#banner-erro.ativo { display: block; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: var(--texto);
+  color: var(--cartao);
+  padding: 0.7rem 1rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  display: none;
+  z-index: 2000;
+  max-width: 92vw;
+  text-align: center;
+}
+
+#audios audio { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+
+.oculto { display: none !important; }
+.pequeno { font-size: 0.85rem; color: var(--texto-suave); }
+
+/* Tema escuro: segue o tema do celular. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --fundo: #052e16;
+    --cartao: #14532d;
+    --texto: #f0fdf4;
+    --texto-suave: #bbf7d0;
+    --borda: #166534;
+  }
+  button.secundario { background: #166534; color: var(--texto); }
+  button.secundario:hover { background: #15803d; }
+  #banner-erro { background: #450a0a; border-color: #7f1d1d; color: #fecaca; }
+  #toast { background: #dcfce7; color: #052e16; }
 }
