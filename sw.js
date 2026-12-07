@@ -1,6 +1,6 @@
-// WalkTalk — service worker (PWA): permite instalar como app.
+// Walking Talking — service worker (PWA): permite instalar como app.
 // Estratégia network-first para sempre servir a versão mais nova.
-const CACHE = "walktalk-v1";
+const CACHE = "walking-talking-v1";
 const SHELL = ["./", "./index.html", "./style.css", "./script.js", "./firebase-config.js", "./manifest.webmanifest", "./assets/icon.svg"];
 
 self.addEventListener("install", (e) => {
