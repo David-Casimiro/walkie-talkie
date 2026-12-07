@@ -1,7 +1,7 @@
 // Walking Talking — configuração do Firebase (projeto walktalk-1778e).
 // Chave web pública do Firebase (identificador do projeto, não dá acesso
-// administrativo). Regras do Realtime Database: só usuário autenticado
-// (login anônimo) lê/escreve em rooms.
+// administrativo). Login por e-mail/senha. Regras do Realtime Database:
+// só usuário autenticado lê/escreve em rooms.
 const firebaseConfig = {
   apiKey: "AIzaSyAH_EvhxMdjlsNdLdHNrzNL0fHqf8n45f4",
   authDomain: "walktalk-1778e.firebaseapp.com",
