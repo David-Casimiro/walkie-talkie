@@ -352,6 +352,10 @@ function fecharTodasConexoes() {
 }
 
 // --- Push-to-talk ---
+function pararDeFalar() {
+  falar(false);
+}
+
 function falar(ligando) {
   if (!localStream || ligando === falando) return;
   falando = ligando;
