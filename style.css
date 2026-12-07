@@ -77,6 +77,47 @@ button:hover { background: var(--verde-escuro); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.secundario { background: #e2e8f0; color: var(--texto); }
 button.secundario:hover { background: #cbd5e1; }
+button.link {
+  background: none;
+  color: var(--verde);
+  width: auto;
+  min-height: 44px;
+  margin: 0.25rem auto 0;
+  padding: 0.5rem;
+  text-decoration: underline;
+  display: block;
+}
+button.link:disabled { opacity: 0.55; }
+button.pequeno-botao { width: auto; margin-top: 0; padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+
+.linha-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.linha-topo h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#lista-salas { list-style: none; margin: 0; padding: 0; }
+#lista-salas li { border-top: 1px solid var(--borda); }
+#lista-salas li:first-child { border-top: none; }
+button.item-sala {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0;
+  padding: 0.6rem 0;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+  font-weight: 600;
+}
+button.item-sala:hover { background: none; opacity: 0.75; }
+button.item-sala .cadeado { flex-shrink: 0; }
+button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .barra-sala {
   display: flex;
