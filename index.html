@@ -2,31 +2,68 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>WalkTalk</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>WalkTalk — Walkie-Talkie Web</title>
+  <meta name="description" content="Walkie-talkie pela web: aperte para falar e converse por voz em tempo real com quem está na mesma sala." />
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#16a34a" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#052e16" />
 </head>
 <body>
+  <main>
+    <div id="banner-erro" role="alert"></div>
 
-<div id="login">
-  <h2>WalkTalk</h2>
-  <input id="username" placeholder="Seu nome" />
-  <select id="room">
-    <option value="sala1">Sala 1</option>
-    <option value="sala2">Sala 2</option>
-  </select>
-  <button onclick="entrar()">Entrar</button>
-</div>
+    <!-- Login -->
+    <section id="tela-login" class="card">
+      <h1>WalkTalk</h1>
+      <p class="pequeno">Walkie-talkie pela web. Escolha um nome e uma sala para falar por voz em tempo real.</p>
+      <p id="status-conexao" class="pequeno">Conectando…</p>
+      <form id="form-entrar">
+        <label for="nome">Seu nome</label>
+        <input id="nome" type="text" required maxlength="30" placeholder="Ex.: David" autocomplete="nickname" />
+        <label for="sala">Sala</label>
+        <select id="sala">
+          <option value="sala1">Sala 1</option>
+          <option value="sala2">Sala 2</option>
+          <option value="outra">Outra sala…</option>
+        </select>
+        <label id="rotulo-sala-personalizada" for="sala-personalizada" class="oculto">Nome da sala</label>
+        <input id="sala-personalizada" type="text" maxlength="40" placeholder="Ex.: familia" class="oculto" />
+        <button id="btn-entrar" type="submit" disabled>Entrar</button>
+      </form>
+    </section>
 
-<div id="app" class="hidden">
-  <h2 id="roomName"></h2>
-  <h3>Usuários na sala:</h3>
-  <ul id="users"></ul>
+    <!-- App -->
+    <section id="tela-app" class="oculto">
+      <header class="barra-sala">
+        <h2 id="nome-sala"></h2>
+        <button id="btn-sair" type="button" class="secundario">Sair</button>
+      </header>
 
-  <button id="talkBtn">🎤 Aperte para falar</button>
-</div>
+      <section class="card">
+        <h3>Quem está na sala</h3>
+        <ul id="lista-usuarios"></ul>
+        <p id="lista-vazia" class="pequeno">Só você por aqui, por enquanto.</p>
+      </section>
 
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="script.js"></script>
+      <p class="dica pequeno">Segure o botão para falar. Solte para ouvir.</p>
+      <button id="btn-falar" type="button" aria-label="Aperte para falar">🎤 Aperte para falar</button>
+    </section>
+
+    <footer class="pequeno">
+      <p>Sua voz vai só para quem está na mesma sala. Solte o botão para parar de transmitir.</p>
+    </footer>
+  </main>
+
+  <!-- Áudios remotos (um por parceiro); invisíveis, mas não display:none. -->
+  <div id="audios" aria-hidden="true"></div>
+  <div id="toast" role="status"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="./firebase-config.js"></script>
+  <script src="./script.js"></script>
 </body>
 </html>
