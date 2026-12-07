@@ -1,4 +1,4 @@
-// WalkTalk — configuração do Firebase (projeto walktalk-1778e).
+// Walking Talking — configuração do Firebase (projeto walktalk-1778e).
 // Chave web pública do Firebase (identificador do projeto, não dá acesso
 // administrativo). Regras do Realtime Database: só usuário autenticado
 // (login anônimo) lê/escreve em rooms.
