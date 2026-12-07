@@ -1,6 +1,6 @@
-# 🎙️ WalkTalk — Walkie-Talkie Web
+# 🎙️ Walking Talking
 
-WalkTalk é um site de **comunicação por voz em tempo real**, estilo **walkie-talkie**, que roda direto no **GitHub Pages**, sem backend próprio.
+Walking Talking é um site de **comunicação por voz em tempo real**, estilo **walkie-talkie**, que roda direto no **GitHub Pages**, sem backend próprio.
 
 Os usuários escolhem um **nome**, entram numa **sala** e falam usando o botão **“Aperte para falar”** (push-to-talk). Só quem está na mesma sala ouve.
 
