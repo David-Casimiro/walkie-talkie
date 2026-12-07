@@ -54,6 +54,16 @@ function limparErro() {
   banner.textContent = "";
   banner.classList.remove("ativo");
 }
+// Motivo real da falha, em linguagem simples: o código do Firebase (ex.:
+// PERMISSION_DENIED) diz o que aconteceu, em vez de esconder tudo atrás de
+// "verifique a internet".
+function detalharErro(err) {
+  const codigo = err?.code ? String(err.code).replace(/^[^/]+\//, "") : "";
+  if (codigo === "PERMISSION_DENIED") return "Permissão negada pelo banco de dados.";
+  if (codigo === "UNAVAILABLE") return "Banco de dados indisponível no momento.";
+  if (codigo) return "Erro: " + codigo + ".";
+  return "Verifique a internet e tente de novo.";
+}
 let toastTimer;
 function toast(msg) {
   toastEl.textContent = msg;
@@ -277,7 +287,7 @@ async function criarSala(event) {
     await entrarNaSalaAtiva(codigo, nome, Boolean(senha));
   } catch (err) {
     console.error(err);
-    mostrarErro("Não foi possível criar a sala. Verifique a internet e tente de novo.");
+    mostrarErro("Não foi possível criar a sala. " + detalharErro(err));
   } finally {
     btn.disabled = false;
     btn.textContent = "Criar sala";
@@ -311,7 +321,7 @@ async function entrarNaSalaPorNome(event) {
     await entrarNaSalaAtiva(codigo, meta.name, Boolean(meta.private));
   } catch (err) {
     console.error(err);
-    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+    mostrarErro("Não foi possível entrar na sala. " + detalharErro(err));
   } finally {
     btn.disabled = false;
     btn.textContent = "Entrar na sala";
@@ -333,7 +343,7 @@ async function entrarNaSalaPorCodigo(codigo) {
     await entrarNaSalaAtiva(codigo, meta.name, Boolean(meta.private));
   } catch (err) {
     console.error(err);
-    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+    mostrarErro("Não foi possível entrar na sala. " + detalharErro(err));
   }
 }
 
@@ -385,7 +395,7 @@ async function entrarNaSalaAtiva(codigo, nomeExibicao, privada) {
     await registrarPresenca();
   } catch (err) {
     console.error(err);
-    mostrarErro("Não foi possível entrar na sala. Verifique a internet e tente de novo.");
+    mostrarErro("Não foi possível entrar na sala. " + detalharErro(err));
     usuario.room = "";
     return;
   }
