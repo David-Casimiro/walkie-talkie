@@ -26,8 +26,16 @@ const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
 const SENHA_MINIMA_CONTA = 6;
 const SENHA_MINIMA_SALA = 4;
-const STUN_URL = "stun:stun.l.google.com:19302";
+const SERVIDORES_ICE = [{
+  urls: [
+    "stun:stun.l.google.com:19302",
+    "stun:stun1.l.google.com:19302",
+    "stun:stun2.l.google.com:19302",
+  ],
+}];
 const DURACAO_TOAST_MS = 4000;
+const MAX_TENTATIVAS_CONEXAO = 2;
+const ESPERA_RECONEXAO_MS = 2000;
 // Botão do fone: fala pelo fone desliga sozinha após 60 s, para não ficar
 // com o microfone aberto esquecido no bolso.
 const DURACAO_MAX_FALA_FONE_MS = 60000;
@@ -48,7 +56,8 @@ let timerFalaFone = null;
 const peerConnections = new Map(); // peerUid -> RTCPeerConnection
 const remoteAudios = new Map(); // peerUid -> <audio>
 const pendingCandidates = new Map(); // peerUid -> [candidate]
-const usuariosConhecidos = new Map(); // peerUid -> { name }
+const usuariosConhecidos = new Map(); // peerUid -> { name, conexao }
+const tentativasConexao = new Map(); // peerUid -> nº de reconexões tentadas
 let usersRef = null; // rooms/{sala}/users/{uid} (presença)
 let usersListRef = null; // rooms/{sala}/users (lista)
 let signalsRef = null; // rooms/{sala}/signals/{uid}
@@ -409,33 +418,49 @@ async function entrarNaSalaAtiva(codigo, nomeExibicao, privada) {
     usuario.room = "";
     return;
   }
-  escutarUsuarios();
-  escutarSinais();
   mostrarTela("app");
   configurarBotaoFone();
-  // Microfone DEPOIS de entrar na sala: se a permissão travar ou for negada,
-  // a pessoa já está na sala e vê o aviso, em vez de ficar presa fora.
-  pedirMicrofone();
+  // Microfone ANTES de escutar usuários e sinais. Se a conexão de voz for
+  // criada antes de o microfone existir, ela nasce sem a trilha de áudio e
+  // o botão de falar não transmite nada — foi o bug do teste com dois
+  // celulares. Os sinais que chegarem nesse meio-tempo ficam guardados no
+  // banco e são entregues quando o listener é ligado.
+  await pedirMicrofone();
+  if (!usuario || usuario.room !== codigo) return; // saiu da sala no meio
+  escutarUsuarios();
+  escutarSinais();
 }
 
-// Pede o microfone sem travar a entrada na sala.
+// Pede o microfone já dentro da sala. Se for negado, a pessoa continua na
+// sala ouvindo (a conexão nasce só para receber, ver criarConexao).
 async function pedirMicrofone() {
+  const salaAoPedir = usuario ? usuario.room : "";
+  let stream;
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     });
   } catch (err) {
     console.error(err);
+    if (!usuario || usuario.room !== salaAoPedir) return;
     mostrarErro("Microfone indisponível: permita o acesso ao microfone no navegador para falar. Você continua ouvindo a sala.");
     const btnFalar = $("btn-falar");
     btnFalar.disabled = true;
     btnFalar.textContent = "🎤 Microfone indisponível";
     return;
   }
+  if (!usuario || usuario.room !== salaAoPedir) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  localStream = stream;
   // Trilhas locais começam desligadas: só transmitem enquanto seguro o botão.
   localStream.getTracks().forEach((t) => { t.enabled = false; });
   // O microfone só existe agora: garante a sessão de mídia do fone.
-  if (usuario && usuario.room) configurarBotaoFone();
+  configurarBotaoFone();
+  // Segurança extra: se algum par já tiver conexão sem a trilha (ex.: sinal
+  // que chegou antes), adiciona o microfone e renegocia.
+  adicionarMicrofoneAosPares();
 }
 
 async function registrarPresenca() {
@@ -458,6 +483,7 @@ function sairDaSalaSilencioso() {
   btnFalar.disabled = false;
   btnFalar.textContent = "🎤 Aperte para falar";
   usuariosConhecidos.clear();
+  tentativasConexao.clear();
   usuario.room = "";
 }
 
@@ -478,10 +504,14 @@ function escutarUsuarios() {
     for (const uid of [...usuariosConhecidos.keys()]) {
       if (!idsAgora.has(uid)) fecharConexao(uid);
     }
+    const conexoesAntes = new Map([...usuariosConhecidos].map(([uid, d]) => [uid, d.conexao]));
     usuariosConhecidos.clear();
     for (const [uid, dados] of Object.entries(usuarios)) {
       if (uid === usuario.uid) continue;
-      usuariosConhecidos.set(uid, { name: dados.name || "Sem nome" });
+      usuariosConhecidos.set(uid, {
+        name: dados.name || "Sem nome",
+        conexao: conexoesAntes.get(uid) || "conectando",
+      });
     }
     renderizarUsuarios();
     // Eu inicio a oferta para quem tem uid maior que o meu.
@@ -510,9 +540,26 @@ function renderizarUsuarios() {
     nome.textContent = dados.name;
     const rotulo = document.createElement("span");
     rotulo.className = "rotulo-falando";
-    li.append(bolinha, nome, rotulo);
+    const conexao = document.createElement("span");
+    conexao.className = "rotulo-conexao";
+    conexao.textContent = textoConexao(dados.conexao);
+    li.append(bolinha, nome, conexao, rotulo);
     lista.appendChild(li);
   }
+}
+
+function textoConexao(conexao) {
+  if (conexao === "conectado") return "voz conectada";
+  if (conexao === "falhou") return "voz falhou";
+  return "conectando voz…";
+}
+
+function marcarConexao(uid, conexao) {
+  const dados = usuariosConhecidos.get(uid);
+  if (dados) dados.conexao = conexao;
+  const li = $("usuario-" + uid);
+  const rotulo = li ? li.querySelector(".rotulo-conexao") : null;
+  if (rotulo) rotulo.textContent = textoConexao(conexao);
 }
 
 function marcarFalando(uid, estaFalando) {
@@ -557,7 +604,7 @@ async function processarSinal(sinal) {
 
 // --- WebRTC ---
 function criarConexao(peerUid) {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN_URL }] });
+  const pc = new RTCPeerConnection({ iceServers: SERVIDORES_ICE });
   pc.onicecandidate = (event) => {
     if (event.candidate) {
       enviarSinal(peerUid, { type: "ice", candidate: event.candidate.toJSON() })
@@ -565,16 +612,79 @@ function criarConexao(peerUid) {
     }
   };
   pc.ontrack = (event) => anexarAudioRemoto(peerUid, event.streams[0]);
-  if (localStream) localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  pc.oniceconnectionstatechange = () => aoMudarEstadoConexao(peerUid, pc);
+  if (localStream) {
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  } else {
+    // Sem microfone, a oferta precisa de uma linha de áudio para receber:
+    // sem isso o SDP nasce sem mídia e nem ouvir funciona.
+    pc.addTransceiver("audio", { direction: "recvonly" });
+  }
   peerConnections.set(peerUid, pc);
+  marcarConexao(peerUid, "conectando");
   return pc;
+}
+
+function aoMudarEstadoConexao(peerUid, pc) {
+  if (peerConnections.get(peerUid) !== pc) return; // conexão antiga, já trocada
+  const estado = pc.iceConnectionState;
+  if (estado === "connected" || estado === "completed") {
+    tentativasConexao.delete(peerUid);
+    marcarConexao(peerUid, "conectado");
+    return;
+  }
+  if (estado === "disconnected") {
+    marcarConexao(peerUid, "conectando");
+    return;
+  }
+  if (estado !== "failed") return;
+  const nome = usuariosConhecidos.get(peerUid)?.name || "um usuário";
+  const tentativas = (tentativasConexao.get(peerUid) || 0) + 1;
+  tentativasConexao.set(peerUid, tentativas);
+  marcarConexao(peerUid, "falhou");
+  if (tentativas > MAX_TENTATIVAS_CONEXAO) {
+    mostrarErro("Falha na conexão de voz com " + nome + ". Confira se os dois estão no mesmo Wi-Fi, ou saia e entre na sala de novo.");
+    return;
+  }
+  toast("A voz com " + nome + " falhou. Tentando reconectar…");
+  fecharConexao(peerUid, true);
+  setTimeout(() => {
+    if (!usuario || !usuario.room || !usuariosConhecidos.has(peerUid)) return;
+    // Só quem tem uid menor inicia a oferta; o outro lado aguarda a nova.
+    if (usuario.uid < peerUid && !peerConnections.has(peerUid)) {
+      iniciarOferta(peerUid).catch((err) => console.error(err));
+    }
+  }, ESPERA_RECONEXAO_MS);
+}
+
+// SDP vai como objeto simples { type, sdp }: o RTCSessionDescription cru
+// pode não sobreviver à gravação no banco, e o outro lado recebe lixo.
+function sdpSimples(pc) {
+  return { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
+}
+
+async function enviarOferta(peerUid, pc) {
+  const oferta = await pc.createOffer();
+  await pc.setLocalDescription(oferta);
+  await enviarSinal(peerUid, { type: "offer", sdp: sdpSimples(pc) });
 }
 
 async function iniciarOferta(peerUid) {
   const pc = criarConexao(peerUid);
-  const oferta = await pc.createOffer();
-  await pc.setLocalDescription(oferta);
-  await enviarSinal(peerUid, { type: "offer", sdp: pc.localDescription });
+  await enviarOferta(peerUid, pc);
+}
+
+// Microfone que chegou depois de a conexão nascer: adiciona a trilha e
+// renegocia. Com o microfone pedido antes de escutar, isto é só segurança.
+function adicionarMicrofoneAosPares() {
+  if (!localStream) return;
+  for (const [peerUid, pc] of peerConnections) {
+    if (pc.getSenders().some((remetente) => remetente.track)) continue;
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+    if (pc.signalingState === "stable") {
+      enviarOferta(peerUid, pc).catch((err) => console.error(err));
+    }
+  }
 }
 
 async function receberOferta(sinal) {
@@ -583,7 +693,7 @@ async function receberOferta(sinal) {
   await pc.setRemoteDescription(new RTCSessionDescription(sinal.sdp));
   const resposta = await pc.createAnswer();
   await pc.setLocalDescription(resposta);
-  await enviarSinal(sinal.from, { type: "answer", sdp: pc.localDescription });
+  await enviarSinal(sinal.from, { type: "answer", sdp: sdpSimples(pc) });
   await descarregarCandidatosPendentes(sinal.from);
 }
 
@@ -629,7 +739,19 @@ function anexarAudioRemoto(peerUid, stream) {
   });
   $("audios").appendChild(audio);
   remoteAudios.set(peerUid, audio);
-  audio.play().catch((err) => console.error(err));
+  audio.play().catch((err) => {
+    // Autoplay bloqueado pelo navegador: avisa em vez de falhar em silêncio
+    // e tenta de novo no próximo toque na tela.
+    console.error(err);
+    toast("Toque na tela para ouvir a sala.");
+    document.addEventListener("pointerdown", tentarTocarAudiosRemotos, { once: true });
+  });
+}
+
+function tentarTocarAudiosRemotos() {
+  for (const audio of remoteAudios.values()) {
+    audio.play().catch((err) => console.error(err));
+  }
 }
 
 function removerAudioRemoto(peerUid) {
@@ -638,12 +760,14 @@ function removerAudioRemoto(peerUid) {
   marcarFalando(peerUid, false);
 }
 
-function fecharConexao(peerUid) {
+function fecharConexao(peerUid, manterNaLista = false) {
   const pc = peerConnections.get(peerUid);
   if (pc) { pc.close(); peerConnections.delete(peerUid); }
   pendingCandidates.delete(peerUid);
-  usuariosConhecidos.delete(peerUid);
   removerAudioRemoto(peerUid);
+  if (manterNaLista) return;
+  tentativasConexao.delete(peerUid);
+  usuariosConhecidos.delete(peerUid);
   const li = $("usuario-" + peerUid);
   if (li) li.remove();
 }

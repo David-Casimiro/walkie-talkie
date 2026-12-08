@@ -175,6 +175,7 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 #lista-usuarios li.falando .bolinha { background: var(--vermelho); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25); }
 #lista-usuarios .nome { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lista-usuarios .rotulo-falando { font-size: 0.85rem; color: var(--vermelho); font-weight: 700; }
+#lista-usuarios .rotulo-conexao { font-size: 0.8rem; color: var(--texto-suave); }
 
 #banner-erro {
   display: none;
