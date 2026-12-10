@@ -177,6 +177,19 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
 #lista-usuarios .rotulo-falando { font-size: 0.85rem; color: var(--vermelho); font-weight: 700; }
 #lista-usuarios .rotulo-conexao { font-size: 0.8rem; color: var(--texto-suave); }
 
+#diagnostico { margin-top: 1rem; font-size: 0.85rem; }
+#diagnostico summary { cursor: pointer; min-height: 44px; }
+#diagnostico-texto {
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.75rem;
+  font-size: 0.8rem;
+}
+
 #banner-erro {
   display: none;
   background: #fef2f2;

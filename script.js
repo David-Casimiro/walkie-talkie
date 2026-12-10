@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-10.3";
+const VERSAO_APP = "2026-12-10.4";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -51,6 +51,8 @@ const ESPERA_RECONEXAO_MS = 2000;
 // Sinal mais velho que isto é resto de uma sessão anterior (o banco guarda
 // e reentrega ao entrar de novo): ignorar, senão a oferta velha quebra a nova.
 const IDADE_MAX_SINAL_MS = 60000;
+const INTERVALO_DIAGNOSTICO_MS = 1000;
+const LIMIAR_NIVEL_FALA = 0.01;
 // Botão do fone: fala pelo fone desliga sozinha após 60 s, para não ficar
 // com o microfone aberto esquecido no bolso.
 const DURACAO_MAX_FALA_FONE_MS = 60000;
@@ -594,7 +596,8 @@ function marcarFalando(uid, estaFalando) {
   const li = $("usuario-" + uid);
   if (!li) return;
   li.classList.toggle("falando", estaFalando);
-  li.querySelector(".rotulo-falando").textContent = estaFalando ? "falando…" : "";
+  const rotulo = li.querySelector(".rotulo-falando");
+  if (rotulo) rotulo.textContent = estaFalando ? "falando…" : "";
 }
 
 // --- Sinalização via Realtime Database ---
@@ -797,27 +800,91 @@ function anexarAudioRemoto(peerUid, stream) {
   const audio = document.createElement("audio");
   audio.autoplay = true;
   audio.playsInline = true;
+  audio.muted = false;
+  audio.volume = 1;
   audio.srcObject = stream;
   stream.getAudioTracks().forEach((trilha) => {
+    // "falando…" vem do nível de áudio nas estatísticas, não do onunmute:
+    // a trilha desmuta quando a conexão abre, mesmo sem ninguém falando.
     trilha.onmute = () => marcarFalando(peerUid, false);
-    trilha.onunmute = () => marcarFalando(peerUid, true);
     trilha.onended = () => marcarFalando(peerUid, false);
   });
   $("audios").appendChild(audio);
   remoteAudios.set(peerUid, audio);
+  tentarCaixaDeSom(audio);
   audio.play().catch((err) => {
-    // Autoplay bloqueado pelo navegador: avisa em vez de falhar em silêncio
-    // e tenta de novo no próximo toque na tela.
+    // Autoplay bloqueado pelo navegador: avisa em vez de falhar em silêncio.
+    // Qualquer toque na tela tenta tocar de novo (ver ligações de interface).
     console.error(err);
     toast("Toque na tela para ouvir a sala.");
-    document.addEventListener("pointerdown", tentarTocarAudiosRemotos, { once: true });
   });
+}
+
+// Walkie-talkie tem que sair no alto-falante, não no fone de ouvido da
+// ligação. Se o navegador listar a caixa de som, aponta o áudio pra ela.
+async function tentarCaixaDeSom(audio) {
+  if (!audio.setSinkId || !navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const dispositivos = await navigator.mediaDevices.enumerateDevices();
+    const caixa = dispositivos.find((d) => d.kind === "audiooutput" &&
+      /speaker|alto-falante|loud/i.test(d.label || ""));
+    if (caixa) await audio.setSinkId(caixa.deviceId);
+  } catch (err) { console.error(err); }
 }
 
 function tentarTocarAudiosRemotos() {
   for (const audio of remoteAudios.values()) {
-    audio.play().catch((err) => console.error(err));
+    audio.muted = false;
+    audio.volume = 1;
+    if (audio.paused) audio.play().catch((err) => console.error(err));
   }
+}
+
+// Painel de diagnóstico: mostra onde o áudio para — microfone, rede ou
+// reprodução. Atualiza a cada segundo enquanto estiver na sala.
+async function atualizarDiagnostico() {
+  const texto = $("diagnostico-texto");
+  if (!texto || !usuario || !usuario.room) return;
+  const linhas = ["Versão " + VERSAO_APP];
+  const trilhaLocal = localStream
+    ? (localStream.getAudioTracks ? localStream.getAudioTracks()[0] : localStream.getTracks()[0])
+    : null;
+  linhas.push(trilhaLocal
+    ? "Meu microfone: " + (trilhaLocal.enabled ? "ligado (falando)" : "desligado") +
+      ", estado " + trilhaLocal.readyState + (trilhaLocal.muted ? ", mudo" : "")
+    : "Meu microfone: indisponível");
+  if (peerConnections.size === 0) linhas.push("Sem conexão de voz ainda.");
+  for (const [peerUid, pc] of peerConnections) {
+    const nome = usuariosConhecidos.get(peerUid)?.name || peerUid;
+    linhas.push(nome + ": ICE " + pc.iceConnectionState + ", conexão " + pc.connectionState);
+    try {
+      const stats = await pc.getStats();
+      let enviado = null, recebido = null, nivelMic = null, par = null;
+      const candidatos = new Map();
+      stats.forEach((r) => {
+        if (r.type === "local-candidate" || r.type === "remote-candidate") candidatos.set(r.id, r.candidateType);
+        if (r.type === "outbound-rtp" && r.kind === "audio") enviado = r;
+        if (r.type === "inbound-rtp" && r.kind === "audio") recebido = r;
+        if (r.type === "media-source" && r.kind === "audio") nivelMic = r.audioLevel;
+        if (r.type === "candidate-pair" && r.state === "succeeded" && r.nominated) par = r;
+      });
+      if (nivelMic !== null && nivelMic !== undefined) linhas.push("  nível do meu microfone: " + nivelMic.toFixed(3));
+      if (enviado) linhas.push("  enviado: " + enviado.bytesSent + " bytes, " + enviado.packetsSent + " pacotes");
+      if (recebido) {
+        linhas.push("  recebido: " + recebido.bytesReceived + " bytes, " + recebido.packetsReceived +
+          " pacotes, nível " + (recebido.audioLevel ?? 0).toFixed(3));
+        marcarFalando(peerUid, (recebido.audioLevel ?? 0) > LIMIAR_NIVEL_FALA);
+      }
+      if (par) linhas.push("  caminho: " + (candidatos.get(par.localCandidateId) || "?") +
+        " → " + (candidatos.get(par.remoteCandidateId) || "?"));
+    } catch (err) { linhas.push("  estatísticas indisponíveis: " + err.message); }
+    const audio = remoteAudios.get(peerUid);
+    linhas.push(audio
+      ? "  reprodução: " + (audio.paused ? "pausada" : "tocando") + ", volume " + audio.volume +
+        (audio.muted ? ", mudo" : "") + ", tempo " + audio.currentTime.toFixed(1) + "s"
+      : "  reprodução: sem elemento de áudio");
+  }
+  texto.textContent = linhas.join("\n");
 }
 
 function removerAudioRemoto(peerUid) {
@@ -967,6 +1034,8 @@ function iniciarAudioSilencioso() {
 
 // --- Ligações de interface (todas no nível superior, uma única vez) ---
 $("versao-app").textContent = "Versão " + VERSAO_APP;
+setInterval(atualizarDiagnostico, INTERVALO_DIAGNOSTICO_MS);
+document.addEventListener("pointerdown", tentarTocarAudiosRemotos);
 $("form-auth").addEventListener("submit", enviarAuth);
 $("btn-alternar-modo").addEventListener("click", alternarModoAuth);
 $("btn-esqueci-senha").addEventListener("click", esqueciSenha);
