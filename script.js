@@ -26,16 +26,28 @@ const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
 const SENHA_MINIMA_CONTA = 6;
 const SENHA_MINIMA_SALA = 4;
-const SERVIDORES_ICE = [{
-  urls: [
-    "stun:stun.l.google.com:19302",
-    "stun:stun1.l.google.com:19302",
-    "stun:stun2.l.google.com:19302",
-  ],
-}];
+// STUN descobre o endereço público; TURN repassa o áudio (criptografado
+// ponta a ponta) quando a conexão direta é bloqueada pela rede, ex.: um
+// celular no Wi-Fi e outro no 4G/5G. O TURN é o público do OpenRelay
+// (metered.ca), gratuito e sem garantia — trocar por um próprio no futuro.
+const SERVIDORES_ICE = [
+  {
+    urls: [
+      "stun:stun.l.google.com:19302",
+      "stun:stun1.l.google.com:19302",
+      "stun:stun2.l.google.com:19302",
+    ],
+  },
+  { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+  { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+  { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" },
+];
 const DURACAO_TOAST_MS = 4000;
 const MAX_TENTATIVAS_CONEXAO = 2;
 const ESPERA_RECONEXAO_MS = 2000;
+// Sinal mais velho que isto é resto de uma sessão anterior (o banco guarda
+// e reentrega ao entrar de novo): ignorar, senão a oferta velha quebra a nova.
+const IDADE_MAX_SINAL_MS = 60000;
 // Botão do fone: fala pelo fone desliga sozinha após 60 s, para não ficar
 // com o microfone aberto esquecido no bolso.
 const DURACAO_MAX_FALA_FONE_MS = 60000;
@@ -63,6 +75,7 @@ let usersListRef = null; // rooms/{sala}/users (lista)
 let signalsRef = null; // rooms/{sala}/signals/{uid}
 let minhasSalasRef = null; // users/{uid}/rooms
 let renderSalasToken = 0; // invalida leituras de meta de uma renderização antiga
+let filaSinais = Promise.resolve(); // sinais processados um de cada vez, em ordem
 
 // --- Utilidades de interface ---
 function mostrarErro(msg) {
@@ -477,7 +490,13 @@ function sairDaSalaSilencioso() {
   fecharTodasConexoes();
   if (usersRef) { usersRef.remove().catch((e) => console.error(e)); usersRef.off(); usersRef = null; }
   if (usersListRef) { usersListRef.off(); usersListRef = null; }
-  if (signalsRef) { signalsRef.off(); signalsRef = null; }
+  if (signalsRef) {
+    // Limpa a minha fila de sinais: resto dela quebraria a próxima entrada.
+    signalsRef.onDisconnect().cancel();
+    signalsRef.remove().catch((e) => console.error(e));
+    signalsRef.off();
+    signalsRef = null;
+  }
   if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
   const btnFalar = $("btn-falar");
   btnFalar.disabled = false;
@@ -582,16 +601,23 @@ function enviarSinal(paraUid, carga) {
 function escutarSinais() {
   if (signalsRef) signalsRef.off();
   signalsRef = db.ref(`rooms/${usuario.room}/signals/${usuario.uid}`);
-  signalsRef.on("child_added", async (snap) => {
+  // Se o app fechar sem sair da sala, o banco limpa a minha fila sozinho.
+  signalsRef.onDisconnect().remove();
+  signalsRef.on("child_added", (snap) => {
     const sinal = snap.val();
-    try {
-      await processarSinal(sinal);
-    } catch (err) {
-      console.error(err);
-      mostrarErro("Falha na conexão de voz com " + (sinal?.fromName || "um usuário") + ".");
-    } finally {
-      snap.ref.remove().catch((e) => console.error(e));
-    }
+    // Um sinal de cada vez, na ordem em que chegou: oferta, resposta e ICE
+    // processados ao mesmo tempo se atropelam e a conexão quebra.
+    filaSinais = filaSinais.then(async () => {
+      try {
+        if (sinal?.ts && Date.now() - sinal.ts > IDADE_MAX_SINAL_MS) return;
+        await processarSinal(sinal);
+      } catch (err) {
+        console.error(err);
+        mostrarErro("Falha na conexão de voz com " + (sinal?.fromName || "um usuário") + " (" + (err?.name || "erro") + ").");
+      } finally {
+        snap.ref.remove().catch((e) => console.error(e));
+      }
+    });
   });
 }
 
@@ -611,7 +637,7 @@ function criarConexao(peerUid) {
         .catch((err) => console.error(err));
     }
   };
-  pc.ontrack = (event) => anexarAudioRemoto(peerUid, event.streams[0]);
+  pc.ontrack = (event) => anexarAudioRemoto(peerUid, event.streams[0] || new MediaStream([event.track]));
   pc.oniceconnectionstatechange = () => aoMudarEstadoConexao(peerUid, pc);
   if (localStream) {
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
@@ -690,6 +716,12 @@ function adicionarMicrofoneAosPares() {
 async function receberOferta(sinal) {
   let pc = peerConnections.get(sinal.from);
   if (!pc) pc = criarConexao(sinal.from);
+  if (pc.signalingState !== "stable") {
+    // Duas ofertas ao mesmo tempo (glare): quem tem uid menor mantém a sua
+    // e ignora a outra; quem tem uid maior desfaz a sua e aceita a oferta.
+    if (usuario.uid < sinal.from) return;
+    await pc.setLocalDescription({ type: "rollback" });
+  }
   await pc.setRemoteDescription(new RTCSessionDescription(sinal.sdp));
   const resposta = await pc.createAnswer();
   await pc.setLocalDescription(resposta);
@@ -700,6 +732,8 @@ async function receberOferta(sinal) {
 async function receberResposta(sinal) {
   const pc = peerConnections.get(sinal.from);
   if (!pc) return;
+  // Resposta velha ou duplicada: ignorar em vez de quebrar a conexão nova.
+  if (pc.signalingState !== "have-local-offer") return;
   await pc.setRemoteDescription(new RTCSessionDescription(sinal.sdp));
   await descarregarCandidatosPendentes(sinal.from);
 }
@@ -707,12 +741,14 @@ async function receberResposta(sinal) {
 async function receberIce(sinal) {
   const pc = peerConnections.get(sinal.from);
   if (!pc) return;
-  if (pc.remoteDescription) {
-    await pc.addIceCandidate(new RTCIceCandidate(sinal.candidate));
-  } else {
+  if (!pc.remoteDescription) {
     if (!pendingCandidates.has(sinal.from)) pendingCandidates.set(sinal.from, []);
     pendingCandidates.get(sinal.from).push(sinal.candidate);
+    return;
   }
+  // Um candidato inválido ou velho não é fatal: os outros ainda conectam.
+  try { await pc.addIceCandidate(new RTCIceCandidate(sinal.candidate)); }
+  catch (err) { console.error(err); }
 }
 
 async function descarregarCandidatosPendentes(peerUid) {

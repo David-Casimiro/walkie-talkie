@@ -34,7 +34,7 @@ Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou priva
 4. A sinalização WebRTC (oferta/resposta/ICE) passa por `rooms/{codigo}/signals/{uid}` no Realtime Database.
 5. Cada par de usuários abre uma `RTCPeerConnection`; o áudio vai direto entre eles.
 6. O microfone só transmite enquanto o botão está pressionado — e é pedido logo ao entrar na sala, antes de conectar a voz com os outros, para a conexão já nascer com o áudio. Pelo botão do fone, 1 toque liga e outro desliga; a fala pelo fone desliga sozinha após 60 segundos e pode ser desativada na tela da sala. Toque longo no botão do fone chama o assistente do celular e não chega ao site.
-7. Ao lado de cada pessoa na sala aparece o estado da voz ("conectando voz…", "voz conectada" ou "voz falhou"). Se falhar, o app tenta reconectar sozinho; persistindo, confira se os dois celulares estão no mesmo Wi-Fi (sem servidor TURN, redes móveis diferentes podem bloquear a conexão direta).
+7. Ao lado de cada pessoa na sala aparece o estado da voz ("conectando voz…", "voz conectada" ou "voz falhou"). Se falhar, o app tenta reconectar sozinho. Quando a conexão direta é bloqueada pela rede (ex.: Wi-Fi de um lado, 4G/5G do outro), o áudio é repassado pelo TURN público do OpenRelay (metered.ca), criptografado ponta a ponta — é gratuito e sem garantia, o ideal futuro é um TURN próprio. Sinais de sessões anteriores são ignorados e a fila de sinais é limpa ao sair da sala.
 
 > A senha da sala afasta curiosos, mas não é segurança criptográfica contra um usuário autenticado determinado: as regras do banco permitem leitura a qualquer usuário autenticado.
 
