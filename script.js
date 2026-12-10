@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-10.4";
+const VERSAO_APP = "2026-12-10.5";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -52,7 +52,6 @@ const ESPERA_RECONEXAO_MS = 2000;
 // e reentrega ao entrar de novo): ignorar, senão a oferta velha quebra a nova.
 const IDADE_MAX_SINAL_MS = 60000;
 const INTERVALO_DIAGNOSTICO_MS = 1000;
-const LIMIAR_NIVEL_FALA = 0.01;
 // Botão do fone: fala pelo fone desliga sozinha após 60 s, para não ficar
 // com o microfone aberto esquecido no bolso.
 const DURACAO_MAX_FALA_FONE_MS = 60000;
@@ -483,7 +482,7 @@ async function pedirMicrofone() {
 
 async function registrarPresenca() {
   usersRef = db.ref(`rooms/${usuario.room}/users/${usuario.uid}`);
-  await usersRef.set({ name: usuario.name, versao: VERSAO_APP, joinedAt: firebase.database.ServerValue.TIMESTAMP });
+  await usersRef.set({ name: usuario.name, versao: VERSAO_APP, falando: false, joinedAt: firebase.database.ServerValue.TIMESTAMP });
   usersRef.onDisconnect().remove();
 }
 
@@ -535,6 +534,7 @@ function escutarUsuarios() {
       usuariosConhecidos.set(uid, {
         name: dados.name || "Sem nome",
         versao: dados.versao || "",
+        falando: !!dados.falando,
         conexao: conexoesAntes.get(uid) || "conectando",
       });
     }
@@ -565,6 +565,10 @@ function renderizarUsuarios() {
     nome.textContent = dados.name;
     const rotulo = document.createElement("span");
     rotulo.className = "rotulo-falando";
+    // "falando…" vem do botão segurado no outro celular (presença no banco),
+    // não do nível de áudio: é exato, sem falso positivo.
+    rotulo.textContent = dados.falando ? "falando…" : "";
+    li.classList.toggle("falando", !!dados.falando);
     const conexao = document.createElement("span");
     conexao.className = "rotulo-conexao";
     conexao.textContent = dados.versao !== VERSAO_APP
@@ -593,6 +597,8 @@ function marcarConexao(uid, conexao) {
 }
 
 function marcarFalando(uid, estaFalando) {
+  const dados = usuariosConhecidos.get(uid);
+  if (dados) dados.falando = estaFalando;
   const li = $("usuario-" + uid);
   if (!li) return;
   li.classList.toggle("falando", estaFalando);
@@ -803,12 +809,8 @@ function anexarAudioRemoto(peerUid, stream) {
   audio.muted = false;
   audio.volume = 1;
   audio.srcObject = stream;
-  stream.getAudioTracks().forEach((trilha) => {
-    // "falando…" vem do nível de áudio nas estatísticas, não do onunmute:
-    // a trilha desmuta quando a conexão abre, mesmo sem ninguém falando.
-    trilha.onmute = () => marcarFalando(peerUid, false);
-    trilha.onended = () => marcarFalando(peerUid, false);
-  });
+  // "falando…" não vem da trilha: ela desmuta quando a conexão abre, mesmo
+  // sem ninguém falando. Vem da presença (botão segurado no outro celular).
   $("audios").appendChild(audio);
   remoteAudios.set(peerUid, audio);
   tentarCaixaDeSom(audio);
@@ -873,7 +875,6 @@ async function atualizarDiagnostico() {
       if (recebido) {
         linhas.push("  recebido: " + recebido.bytesReceived + " bytes, " + recebido.packetsReceived +
           " pacotes, nível " + (recebido.audioLevel ?? 0).toFixed(3));
-        marcarFalando(peerUid, (recebido.audioLevel ?? 0) > LIMIAR_NIVEL_FALA);
       }
       if (par) linhas.push("  caminho: " + (candidatos.get(par.localCandidateId) || "?") +
         " → " + (candidatos.get(par.remoteCandidateId) || "?"));
@@ -890,7 +891,7 @@ async function atualizarDiagnostico() {
 function removerAudioRemoto(peerUid) {
   const audio = remoteAudios.get(peerUid);
   if (audio) { audio.srcObject = null; audio.remove(); remoteAudios.delete(peerUid); }
-  marcarFalando(peerUid, false);
+  // O "falando…" é da presença (botão segurado), não do elemento de áudio.
 }
 
 function fecharConexao(peerUid, manterNaLista = false) {
@@ -920,6 +921,8 @@ function falar(ligando, origem = "tela") {
   localStream.getTracks().forEach((t) => { t.enabled = ligando; });
   $("btn-falar").classList.toggle("falando", ligando);
   $("btn-falar").textContent = ligando ? "🎤 Falando…" : "🎤 Aperte para falar";
+  // Avisa a sala na hora: o "falando…" dos outros segue o botão segurado.
+  if (usersRef) usersRef.update({ falando: ligando }).catch((err) => console.error(err));
   sincronizarMediaSession();
   if (timerFalaFone) { clearTimeout(timerFalaFone); timerFalaFone = null; }
   if (origem !== "fone") return;
