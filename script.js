@@ -21,6 +21,9 @@ const banner = $("banner-erro");
 const toastEl = $("toast");
 
 // --- Constantes ---
+// Versão mostrada no rodapé e trocada na presença: os dois celulares
+// precisam estar na mesma, senão o sinal de um quebra no outro.
+const VERSAO_APP = "2026-12-10.3";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -478,7 +481,7 @@ async function pedirMicrofone() {
 
 async function registrarPresenca() {
   usersRef = db.ref(`rooms/${usuario.room}/users/${usuario.uid}`);
-  await usersRef.set({ name: usuario.name, joinedAt: firebase.database.ServerValue.TIMESTAMP });
+  await usersRef.set({ name: usuario.name, versao: VERSAO_APP, joinedAt: firebase.database.ServerValue.TIMESTAMP });
   usersRef.onDisconnect().remove();
 }
 
@@ -529,6 +532,7 @@ function escutarUsuarios() {
       if (uid === usuario.uid) continue;
       usuariosConhecidos.set(uid, {
         name: dados.name || "Sem nome",
+        versao: dados.versao || "",
         conexao: conexoesAntes.get(uid) || "conectando",
       });
     }
@@ -561,7 +565,9 @@ function renderizarUsuarios() {
     rotulo.className = "rotulo-falando";
     const conexao = document.createElement("span");
     conexao.className = "rotulo-conexao";
-    conexao.textContent = textoConexao(dados.conexao);
+    conexao.textContent = dados.versao !== VERSAO_APP
+      ? "versão antiga — fechar e abrir o app"
+      : textoConexao(dados.conexao);
     li.append(bolinha, nome, conexao, rotulo);
     lista.appendChild(li);
   }
@@ -578,7 +584,10 @@ function marcarConexao(uid, conexao) {
   if (dados) dados.conexao = conexao;
   const li = $("usuario-" + uid);
   const rotulo = li ? li.querySelector(".rotulo-conexao") : null;
-  if (rotulo) rotulo.textContent = textoConexao(conexao);
+  if (!rotulo) return;
+  rotulo.textContent = dados && dados.versao !== VERSAO_APP
+    ? "versão antiga — fechar e abrir o app"
+    : textoConexao(conexao);
 }
 
 function marcarFalando(uid, estaFalando) {
@@ -593,6 +602,7 @@ function enviarSinal(paraUid, carga) {
   return db.ref(`rooms/${usuario.room}/signals/${paraUid}`).push({
     from: usuario.uid,
     fromName: usuario.name,
+    versao: VERSAO_APP,
     ts: firebase.database.ServerValue.TIMESTAMP,
     ...carga,
   });
@@ -613,7 +623,8 @@ function escutarSinais() {
         await processarSinal(sinal);
       } catch (err) {
         console.error(err);
-        mostrarErro("Falha na conexão de voz com " + (sinal?.fromName || "um usuário") + " (" + (err?.name || "erro") + ").");
+        mostrarErro("Falha na conexão de voz com " + (sinal?.fromName || "um usuário") +
+          " (" + (err?.name || "erro") + ": " + (err?.message || "sem detalhe") + ").");
       } finally {
         snap.ref.remove().catch((e) => console.error(e));
       }
@@ -621,8 +632,26 @@ function escutarSinais() {
   });
 }
 
+function sinalValido(sinal) {
+  if (sinal.type === "offer" || sinal.type === "answer") {
+    return Boolean(sinal.sdp && typeof sinal.sdp.type === "string" &&
+      typeof sinal.sdp.sdp === "string" && sinal.sdp.sdp.length > 0);
+  }
+  if (sinal.type === "ice") {
+    return Boolean(sinal.candidate && typeof sinal.candidate.candidate === "string");
+  }
+  return false;
+}
+
 async function processarSinal(sinal) {
   if (!sinal || !sinal.from || sinal.from === usuario.uid) return;
+  if (!sinalValido(sinal)) {
+    // Sinal sem SDP/candidato: quase sempre o outro celular está com a
+    // versão antiga do app, que gravava o sinal de outro jeito no banco.
+    mostrarErro("Sinal inválido de " + (sinal.fromName || "um usuário") +
+      ". O outro celular pode estar com a versão antiga: feche e abra o app nos dois celulares.");
+    return;
+  }
   if (sinal.type === "offer") await receberOferta(sinal);
   else if (sinal.type === "answer") await receberResposta(sinal);
   else if (sinal.type === "ice") await receberIce(sinal);
@@ -686,6 +715,7 @@ function aoMudarEstadoConexao(peerUid, pc) {
 // SDP vai como objeto simples { type, sdp }: o RTCSessionDescription cru
 // pode não sobreviver à gravação no banco, e o outro lado recebe lixo.
 function sdpSimples(pc) {
+  if (!pc.localDescription) throw new Error("descrição local ainda não existe");
   return { type: pc.localDescription.type, sdp: pc.localDescription.sdp };
 }
 
@@ -936,6 +966,7 @@ function iniciarAudioSilencioso() {
 }
 
 // --- Ligações de interface (todas no nível superior, uma única vez) ---
+$("versao-app").textContent = "Versão " + VERSAO_APP;
 $("form-auth").addEventListener("submit", enviarAuth);
 $("btn-alternar-modo").addEventListener("click", alternarModoAuth);
 $("btn-esqueci-senha").addEventListener("click", esqueciSenha);
