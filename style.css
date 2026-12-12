@@ -237,3 +237,11 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
   #banner-erro { background: #450a0a; border-color: #7f1d1d; color: #fecaca; }
   #toast { background: #dcfce7; color: #052e16; }
 }
+
+/* Estado de conexão sempre visível + diagnóstico copiável */
+.status-rede { margin: 0 0 0.75rem; font-weight: 600; }
+.status-rede::before { content: "● "; }
+.status-rede.ok { color: #16a34a; }
+.status-rede.alerta { color: #d97706; }
+.status-rede.erro { color: #dc2626; }
+#btn-copiar-diagnostico { min-height: 44px; }

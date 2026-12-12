@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-10.5";
+const VERSAO_APP = "2026-12-12.1";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -82,9 +82,18 @@ let renderSalasToken = 0; // invalida leituras de meta de uma renderização ant
 let filaSinais = Promise.resolve(); // sinais processados um de cada vez, em ordem
 
 // --- Utilidades de interface ---
+// Registro de diagnóstico (padrão dos scripts .bat: log do que aconteceu,
+// para copiar e mandar junto quando algo falha — sem senha nem dado pessoal).
+const MAX_REGISTROS_DIAGNOSTICO = 50;
+const registroDiagnostico = [];
+function registrarDiagnostico(nivel, msg) {
+  registroDiagnostico.push("[" + new Date().toLocaleTimeString("pt-BR") + "] " + nivel + ": " + msg);
+  if (registroDiagnostico.length > MAX_REGISTROS_DIAGNOSTICO) registroDiagnostico.shift();
+}
 function mostrarErro(msg) {
   banner.textContent = msg;
   banner.classList.add("ativo");
+  registrarDiagnostico("ERRO", msg);
 }
 function limparErro() {
   banner.textContent = "";
@@ -128,6 +137,46 @@ try {
   console.error(err);
   mostrarErro("Não foi possível iniciar o Firebase. Verifique a internet e recarregue a página.");
 }
+// Estado de conexão sempre visível: separa "sem rede" de "voz quebrada".
+// .info/connected é o sinal do próprio banco (sinalização), não um palpite.
+let bancoConectado = null; // null = ainda sem resposta do banco
+function atualizarStatusRede() {
+  const el = $("status-rede");
+  if (!el) return;
+  el.classList.remove("ok", "alerta", "erro");
+  if (!navigator.onLine) {
+    el.textContent = "Sem internet — a voz volta sozinha ao reconectar";
+    el.classList.add("erro");
+  } else if (bancoConectado === false) {
+    el.textContent = "Reconectando ao servidor de salas…";
+    el.classList.add("alerta");
+  } else if (bancoConectado === true) {
+    el.textContent = "Conectado ao servidor de salas";
+    el.classList.add("ok");
+  } else {
+    el.textContent = "Verificando conexão…";
+    el.classList.add("alerta");
+  }
+}
+window.addEventListener("offline", () => {
+  registrarDiagnostico("REDE", "Conexão perdida (offline).");
+  atualizarStatusRede();
+  mostrarErro("Você está sem internet. Ao reconectar, a sala volta sozinha — não precisa sair.");
+});
+window.addEventListener("online", () => {
+  registrarDiagnostico("REDE", "Conexão restabelecida (online).");
+  atualizarStatusRede();
+  limparErro();
+  toast("Conexão restabelecida.");
+});
+if (db) {
+  db.ref(".info/connected").on("value", (snap) => {
+    bancoConectado = snap.val() === true;
+    registrarDiagnostico("REDE", bancoConectado ? "Banco conectado." : "Banco desconectado.");
+    atualizarStatusRede();
+  });
+}
+atualizarStatusRede();
 // Erro inesperado (ex.: CDN fora do ar) aparece na tela, nunca em silêncio.
 window.addEventListener("error", (e) => {
   if (e?.message) mostrarErro("Erro: " + e.message);
@@ -847,7 +896,16 @@ function tentarTocarAudiosRemotos() {
 async function atualizarDiagnostico() {
   const texto = $("diagnostico-texto");
   if (!texto || !usuario || !usuario.room) return;
-  const linhas = ["Versão " + VERSAO_APP];
+  const simNao = (v) => (v ? "sim" : "não");
+  const linhas = [
+    "Versão " + VERSAO_APP,
+    "Internet (navegador): " + (navigator.onLine ? "online" : "OFFLINE"),
+    "Servidor de salas: " + (bancoConectado === null ? "verificando" : bancoConectado ? "conectado" : "DESCONECTADO"),
+    "Contexto seguro (HTTPS): " + simNao(window.isSecureContext),
+    "Microfone suportado: " + simNao(!!navigator.mediaDevices?.getUserMedia),
+    "WebRTC suportado: " + simNao(typeof RTCPeerConnection !== "undefined"),
+    "Botão do fone (Media Session): " + simNao("mediaSession" in navigator),
+  ];
   const trilhaLocal = localStream
     ? (localStream.getAudioTracks ? localStream.getAudioTracks()[0] : localStream.getTracks()[0])
     : null;
@@ -885,6 +943,7 @@ async function atualizarDiagnostico() {
         (audio.muted ? ", mudo" : "") + ", tempo " + audio.currentTime.toFixed(1) + "s"
       : "  reprodução: sem elemento de áudio");
   }
+  linhas.push("", "Registro recente:", ...(registroDiagnostico.length ? registroDiagnostico : ["(sem eventos)"]));
   texto.textContent = linhas.join("\n");
 }
 
@@ -1037,6 +1096,15 @@ function iniciarAudioSilencioso() {
 
 // --- Ligações de interface (todas no nível superior, uma única vez) ---
 $("versao-app").textContent = "Versão " + VERSAO_APP;
+$("btn-copiar-diagnostico").addEventListener("click", async () => {
+  await atualizarDiagnostico();
+  try {
+    await navigator.clipboard.writeText($("diagnostico-texto").textContent);
+    toast("Diagnóstico copiado.");
+  } catch {
+    toast("Não foi possível copiar. Abra o diagnóstico e selecione o texto.");
+  }
+});
 setInterval(atualizarDiagnostico, INTERVALO_DIAGNOSTICO_MS);
 document.addEventListener("pointerdown", tentarTocarAudiosRemotos);
 $("form-auth").addEventListener("submit", enviarAuth);
@@ -1080,6 +1148,11 @@ if (chkFone) {
 // Registra o service worker para instalar o site como app (PWA).
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => console.error("SW:", err));
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => registrarDiagnostico("PWA", "Service worker registrado."))
+      .catch((err) => {
+        console.error("SW:", err);
+        registrarDiagnostico("ERRO", "Service worker não registrado: " + (err?.message || err));
+      });
   });
 }

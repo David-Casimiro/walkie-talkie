@@ -18,6 +18,7 @@ Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou priva
 - ✅ Botão do fone de ouvido para falar: 1 toque liga o microfone, outro desliga (Media Session API), com vibração, desligamento automático após 60 s e opção para desativar na tela da sala
 - ✅ Instalável como app (PWA) e tema escuro seguindo o sistema
 - ✅ Funciona em **desktop e celular**
+- ✅ **Diagnóstico visível**: estado da conexão com o servidor de salas sempre na tela, pré-checagem (microfone/WebRTC/HTTPS) e registro de eventos copiável no painel "Diagnóstico da voz" — erro sempre com o próximo passo
 
 ## 🛠️ Tecnologias Utilizadas
 
