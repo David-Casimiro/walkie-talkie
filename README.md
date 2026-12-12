@@ -1,42 +1,51 @@
 # 🎙️ Walking Talking
 
-Walking Talking é um site de **comunicação por voz em tempo real**, estilo **walkie-talkie**, que roda direto no **GitHub Pages**, sem backend próprio.
+Walkie-talkie de voz em tempo real no navegador: entra numa sala, aperta para falar, só quem está na sala ouve. Sem instalar nada, sem backend próprio.
 
-Você entra com **e-mail e senha**, cria ou entra numa **sala** (aberta ou privada, com senha) e fala usando o botão **“Aperte para falar”** (push-to-talk). Só quem está na mesma sala ouve.
+**Site:** https://david-casimiro.github.io/walkie-talkie/
 
----
+## O problema
 
-## 🚀 Funcionalidades
+Falar por voz com a família/equipe de forma rápida, estilo rádio — sem criar grupo em app de mensagem, sem chamada tocando, sem servidor para manter.
 
-- ✅ Comunicação por **áudio em tempo real** (WebRTC)
-- ✅ Estilo **walkie-talkie (push-to-talk)** — funciona no celular e no PC
-- ✅ Login por **e-mail e senha** (Firebase Auth), com criar conta e "Esqueci a senha"
-- ✅ **Salas de verdade**: criar sala (nome + senha opcional) ou entrar numa sala pelo nome
-- ✅ Salas **privadas com senha** (guardada só como hash SHA-256)
-- ✅ "Minhas salas": as salas que você criou ou entrou
-- ✅ Lista de usuários online na sala, com indicador de quem está falando
-- ✅ Botão do fone de ouvido para falar: 1 toque liga o microfone, outro desliga (Media Session API), com vibração, desligamento automático após 60 s e opção para desativar na tela da sala
-- ✅ Instalável como app (PWA) e tema escuro seguindo o sistema
-- ✅ Funciona em **desktop e celular**
-- ✅ **Diagnóstico visível**: estado da conexão com o servidor de salas sempre na tela, pré-checagem (microfone/WebRTC/HTTPS) e registro de eventos copiável no painel "Diagnóstico da voz" — erro sempre com o próximo passo
+## A solução
 
-## 🛠️ Tecnologias Utilizadas
+Site estático no GitHub Pages: o áudio vai **direto entre os aparelhos (WebRTC, peer-to-peer)** e o Firebase só cuida de login, salas, presença e sinalização.
 
-- **HTML5 / CSS3 / JavaScript**
-- **WebRTC** — transmissão de áudio (peer-to-peer, STUN do Google)
-- **Firebase Realtime Database** — sinalização, presença e salas
-- **Firebase Auth (e-mail/senha)** — contas dos usuários
+- Login por e-mail/senha (criar conta e "esqueci a senha").
+- **Salas de verdade**: criar (nome + senha opcional) ou entrar pelo nome; "Minhas salas" guarda as suas. Senha de sala guardada só como hash SHA-256.
+- **Push-to-talk**: o microfone só transmite com o botão pressionado. Pelo botão do fone de ouvido, 1 toque liga e outro desliga (Media Session API), com vibração e desligamento automático após 60 s.
+- Lista de quem está na sala, indicador de quem está falando e estado da voz por pessoa ("conectando voz…", "voz conectada", "voz falhou"), com reconexão automática.
+- **Diagnóstico visível**: estado da conexão sempre na tela, pré-checagem (microfone/WebRTC/HTTPS) e registro de eventos copiável no painel "Diagnóstico da voz" — erro sempre com o próximo passo.
+- Instalável como app (PWA), tema escuro seguindo o sistema, celular e PC.
 
-## 🧭 Como funciona
+## Como usar
 
-1. Ao abrir, o site verifica a sessão (login por e-mail/senha).
-2. Na tela de salas, você cria uma sala (`rooms/{codigo}/meta`) ou entra numa existente; o índice fica em `users/{uid}/rooms/{codigo}`.
-3. Ao entrar na sala, registra presença em `rooms/{codigo}/users/{uid}` (removida ao sair ou fechar).
-4. A sinalização WebRTC (oferta/resposta/ICE) passa por `rooms/{codigo}/signals/{uid}` no Realtime Database.
-5. Cada par de usuários abre uma `RTCPeerConnection`; o áudio vai direto entre eles.
-6. O microfone só transmite enquanto o botão está pressionado — e é pedido logo ao entrar na sala, antes de conectar a voz com os outros, para a conexão já nascer com o áudio. Pelo botão do fone, 1 toque liga e outro desliga; a fala pelo fone desliga sozinha após 60 segundos e pode ser desativada na tela da sala. Toque longo no botão do fone chama o assistente do celular e não chega ao site.
-7. Ao lado de cada pessoa na sala aparece o estado da voz ("conectando voz…", "voz conectada" ou "voz falhou"). Se falhar, o app tenta reconectar sozinho. Quando a conexão direta é bloqueada pela rede (ex.: Wi-Fi de um lado, 4G/5G do outro), o áudio é repassado pelo TURN público do OpenRelay (metered.ca), criptografado ponta a ponta — é gratuito e sem garantia, o ideal futuro é um TURN próprio. Sinais de sessões anteriores são ignorados e a fila de sinais é limpa ao sair da sala.
+1. Abra o site e crie a conta (ou entre).
+2. Crie uma sala ou entre numa existente pelo nome (e senha, se tiver).
+3. Permita o microfone, segure **"Aperte para falar"** e fale.
 
-> A senha da sala afasta curiosos, mas não é segurança criptográfica contra um usuário autenticado determinado: as regras do banco permitem leitura a qualquer usuário autenticado.
+Para rodar a sua cópia: site estático (`index.html`, `script.js`, `style.css`) no GitHub Pages, com um projeto Firebase seu (Authentication e-mail/senha + Realtime Database para sinalização/presença).
 
-Site ao vivo: https://david-casimiro.github.io/walkie-talkie/
+## Como funciona (resumo)
+
+1. Ao entrar na sala, o app registra presença no Realtime Database (removida ao sair/fechar).
+2. A sinalização WebRTC (oferta/resposta/ICE) passa pelo banco; o áudio, não — vai direto entre os pares.
+3. O microfone é pedido logo ao entrar na sala, antes de conectar a voz, para a conexão já nascer com áudio.
+4. Quando a rede bloqueia a conexão direta (ex.: Wi-Fi de um lado, 4G/5G do outro), o áudio é repassado por um TURN público, criptografado ponta a ponta.
+
+## Stack
+
+HTML · CSS · JavaScript (sem framework) · WebRTC (STUN do Google + TURN público OpenRelay) · Firebase Authentication · Firebase Realtime Database · GitHub Pages
+
+## O que aprendi
+
+- **WebRTC na prática**: sinalização, ICE, reconexão e o clássico "conectou mas não sai áudio" — que virou diagnóstico na tela em vez de chute.
+- **Pedir o microfone na hora certa** muda tudo: conectar a voz antes da permissão gera conexão muda.
+- **Limite do navegador**: toque longo no botão do fone chama o assistente do celular e não chega ao site — o desenho do push-to-talk precisou respeitar isso.
+
+## Limitações honestas
+
+- O **TURN público (OpenRelay) é gratuito e sem garantia e ainda não foi verificado** no cenário real Wi-Fi × dados móveis — esse teste cruzado está pendente. O ideal futuro é um TURN próprio.
+- A senha da sala afasta curiosos, mas não é segurança criptográfica contra um usuário autenticado determinado: as regras do banco permitem leitura a qualquer usuário autenticado.
+- Salas grandes multiplicam conexões peer-to-peer (cada par abre uma conexão) — foi feito para grupos pequenos.
