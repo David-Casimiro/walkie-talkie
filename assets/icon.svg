@@ -1,9 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Walking Talking">
-  <rect width="120" height="120" rx="28" fill="#16a34a"/>
-  <rect x="48" y="22" width="24" height="42" rx="12" fill="#ffffff"/>
-  <path d="M48 66a12 12 0 0 0 24 0" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-  <line x1="60" y1="78" x2="60" y2="92" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-  <line x1="46" y1="92" x2="74" y2="92" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="34" cy="34" r="4" fill="#ffffff" opacity="0.7"/>
-  <circle cx="86" cy="34" r="4" fill="#ffffff" opacity="0.7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Walking Talking">
+  <!-- Logo Walking Talking (13/12/2026) — identidade Casium: grafite + cobre.
+       Símbolo próprio, irmão do "C" do CASIUM AI e do "A" do AmpBass:
+       a onda da voz em barras angulares sobre tile grafite, com o nó da
+       Casium na barra central. Vetor limpo, sem azul, legível em ícone
+       pequeno. -->
+  <defs>
+    <linearGradient id="copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e8b07d"/>
+      <stop offset="45%" stop-color="#c47b3a"/>
+      <stop offset="100%" stop-color="#8f5524"/>
+    </linearGradient>
+    <linearGradient id="graphite" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2b2b2f"/>
+      <stop offset="100%" stop-color="#131315"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="url(#graphite)"/>
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="none" stroke="#3a3833" stroke-width="4"/>
+  <!-- Onda da voz: barras do push-to-talk -->
+  <g fill="url(#copper)">
+    <rect x="118" y="216" width="40" height="80" rx="20"/>
+    <rect x="182" y="166" width="40" height="180" rx="20"/>
+    <rect x="246" y="116" width="40" height="280" rx="20"/>
+    <rect x="310" y="166" width="40" height="180" rx="20"/>
+    <rect x="374" y="216" width="40" height="80" rx="20"/>
+  </g>
+  <!-- Nó Casium na barra central -->
+  <circle cx="266" cy="256" r="17" fill="#131315"/>
+  <circle cx="266" cy="256" r="10" fill="#e8b07d"/>
 </svg>

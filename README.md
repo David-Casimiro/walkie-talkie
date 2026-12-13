@@ -1,4 +1,6 @@
-# 🎙️ Walking Talking
+<p align="center"><img src="assets/icon.svg" width="96" height="96" alt="Logo do Walking Talking: onda da voz em cobre sobre grafite, identidade Casium" /></p>
+
+# Walking Talking
 
 Walkie-talkie de voz em tempo real no navegador: entra numa sala, aperta para falar, só quem está na sala ouve. Sem instalar nada, sem backend próprio.
 
@@ -18,6 +20,7 @@ Site estático no GitHub Pages: o áudio vai **direto entre os aparelhos (WebRTC
 - Lista de quem está na sala, indicador de quem está falando e estado da voz por pessoa ("conectando voz…", "voz conectada", "voz falhou"), com reconexão automática.
 - **Diagnóstico visível**: estado da conexão sempre na tela, pré-checagem (microfone/WebRTC/HTTPS) e registro de eventos copiável no painel "Diagnóstico da voz" — erro sempre com o próximo passo.
 - Instalável como app (PWA), tema escuro seguindo o sistema, celular e PC.
+- Interface no padrão visual da Casium (grafite + cobre, sem azul) e dos espaços: cartões, chips de estado e etiquetas mono; falando/conectado em verde, alerta em âmbar e erro em vermelho, para o estado nunca se confundir com a marca.
 
 ## Como usar
 

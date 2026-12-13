@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Walking Talking">
+  <!-- Logo Walking Talking maskable (13/12/2026) — mesma marca do icon.svg,
+       fundo grafite de ponta a ponta e símbolo dentro da zona segura do
+       recorte do Android. -->
+  <defs>
+    <linearGradient id="copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e8b07d"/>
+      <stop offset="45%" stop-color="#c47b3a"/>
+      <stop offset="100%" stop-color="#8f5524"/>
+    </linearGradient>
+    <linearGradient id="graphite" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2b2b2f"/>
+      <stop offset="100%" stop-color="#131315"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#graphite)"/>
+  <g transform="translate(256 256) scale(0.78) translate(-266 -256)">
+    <g fill="url(#copper)">
+      <rect x="118" y="216" width="40" height="80" rx="20"/>
+      <rect x="182" y="166" width="40" height="180" rx="20"/>
+      <rect x="246" y="116" width="40" height="280" rx="20"/>
+      <rect x="310" y="166" width="40" height="180" rx="20"/>
+      <rect x="374" y="216" width="40" height="80" rx="20"/>
+    </g>
+    <circle cx="266" cy="256" r="17" fill="#131315"/>
+    <circle cx="266" cy="256" r="10" fill="#e8b07d"/>
+  </g>
+</svg>

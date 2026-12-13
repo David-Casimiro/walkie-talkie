@@ -7,12 +7,21 @@
   <meta name="description" content="Walking Talking: aperte para falar e converse por voz em tempo real com quem está na mesma sala." />
   <link rel="stylesheet" href="./style.css" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#16a34a" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#052e16" />
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <meta name="theme-color" content="#17171a" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131315" />
+  <meta property="og:title" content="Walking Talking — conversa por voz em tempo real" />
+  <meta property="og:description" content="Aperte para falar e converse por voz em tempo real com quem está na mesma sala." />
+  <meta property="og:image" content="./assets/icon.svg" />
 </head>
 <body>
   <main>
     <div id="banner-erro" role="alert"></div>
+    <header class="brand">
+      <img class="brandMark" src="./assets/icon.svg" alt="" width="44" height="44" />
+      <p class="brandName"><strong>WALKING TALKING</strong><span>Aperte para falar</span></p>
+    </header>
     <p id="status-rede" class="pequeno status-rede" role="status">Verificando conexão…</p>
 
     <!-- 1. Login / criar conta -->
@@ -37,6 +46,7 @@
 
     <!-- 2. Salas -->
     <section id="tela-salas" class="oculto">
+      <p class="eyebrow">Salas</p>
       <header class="linha-topo">
         <h2>Olá, <span id="nome-usuario"></span></h2>
         <button id="btn-sair-conta" type="button" class="secundario pequeno-botao">Sair da conta</button>
@@ -75,6 +85,7 @@
 
     <!-- 3. Conversa -->
     <section id="tela-app" class="oculto">
+      <p class="eyebrow">Sala</p>
       <header class="barra-sala">
         <h2 id="nome-sala"></h2>
         <button id="btn-sair" type="button" class="secundario">Sair da sala</button>

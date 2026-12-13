@@ -1,50 +1,82 @@
-/* Walking Talking — mobile-first, tema claro/escuro seguindo o sistema */
+/* Walking Talking — linguagem visual da Casium (grafite + cobre, IBM Plex)
+   + padrão de componentes dos espaços (--bg/--surface/--dim/--border/
+   --accent/--accent-soft, cartão raio 14, chips, etiquetas mono),
+   como SynTeclado e AmpBass (13/12/2026). Só cores e design: telas,
+   IDs, classes de estado e lógica são os mesmos. Sem fonte externa:
+   offline de verdade (IBM Plex entra se já estiver no aparelho; senão,
+   fonte do sistema). Estados fora da marca: conectado/falando em verde,
+   alerta em âmbar, erro em vermelho — nunca cobre como aviso. */
 :root {
-  --verde: #16a34a;
-  --verde-escuro: #15803d;
-  --vermelho: #dc2626;
-  --fundo: #f1f5f9;
-  --cartao: #ffffff;
-  --texto: #0f172a;
-  --texto-suave: #475569;
-  --borda: #cbd5e1;
-  --raio: 12px;
   color-scheme: light;
+  /* Casium — tema claro */
+  --bg: #f2f1ee; --surface: #ffffff; --surface-alt: #e9e7e2;
+  --text: #1d1d20; --dim: #55534e; --border: #d8d5cd;
+  --accent: #a05e2c; --accent-bright: #c07f3e; --accent-soft: #f0e2cf;
+  --on-accent: #1c130a; --graphite: #17171a; --graphite-2: #1f1f23;
+  --on-dark: #ece9e2; --on-dark-2: #a9a49a;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(23 23 26 / .06), 0 8px 24px rgb(23 23 26 / .06);
+  /* Semânticos fora da marca (nunca cobre como aviso) */
+  --ok: #2f7d4f; --ok-soft: #e3efe4;
+  --warn: #8a5a00; --warn-soft: #f7ecd2;
+  --danger: #b91c1c; --danger-bg: #991b1b;
+  --error-bg: #fdf0ee; --error-border: #eec9c2; --error-text: #8c2b1d;
+  --focus: #a05e2c;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--fundo);
-  color: var(--texto);
-  line-height: 1.5;
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
   min-height: 100dvh;
 }
 
 main {
   max-width: 560px;
   margin: 0 auto;
-  padding: 1rem;
-  padding-top: calc(1rem + env(safe-area-inset-top));
-  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r))
+    calc(14px + var(--safe-b)) calc(14px + var(--safe-l));
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
 }
 
-h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+/* Marca espaçada, como a do SynTeclado/AmpBass/Casium */
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.brandMark { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+.brandName { margin: 0; line-height: 1.05; }
+.brandName strong {
+  display: block; font-size: 1.05rem; font-weight: 700; letter-spacing: .24em;
+}
+.brandName span, .eyebrow {
+  display: block;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: .62rem; font-weight: 500; letter-spacing: .34em;
+  color: var(--accent); margin-top: 4px; text-transform: uppercase;
+}
+.eyebrow { font-size: .7rem; letter-spacing: .14em; margin: 0 0 8px; }
+
+h1 { font-size: 1.35rem; margin: 0 0 0.5rem; letter-spacing: .02em; }
 h2 { font-size: 1.25rem; margin: 0; }
 h3 { margin: 0 0 0.75rem; font-size: 1.05rem; }
-footer { margin-top: auto; text-align: center; }
+footer { margin-top: auto; text-align: center; padding-top: 1rem; }
+#versao-app { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .7rem; letter-spacing: .08em; }
 
 .card {
-  background: var(--cartao);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
-  padding: 1rem;
-  margin-bottom: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow);
 }
 
 label { display: block; font-size: 0.9rem; margin: 0.6rem 0 0.25rem; }
@@ -52,55 +84,66 @@ label { display: block; font-size: 0.9rem; margin: 0.6rem 0 0.25rem; }
 input, select {
   width: 100%;
   padding: 0.75rem;
-  border: 1px solid var(--borda);
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   font-size: 1rem;
-  background: var(--cartao);
-  color: var(--texto);
+  font-family: inherit;
+  background: var(--surface);
+  color: var(--text);
+  min-height: 48px;
+}
+input:focus-visible, select:focus-visible, button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 button {
   border: none;
-  border-radius: 8px;
-  padding: 0.75rem 1rem;
+  border-radius: 999px;
+  padding: 0.75rem 1.25rem;
   font-size: 1rem;
-  min-height: 44px;
+  font-family: inherit;
+  font-weight: 700;
+  min-height: 48px;
   cursor: pointer;
-  background: var(--verde);
-  color: #fff;
+  background: var(--accent-bright);
+  color: var(--on-accent);
   width: 100%;
   margin-top: 0.75rem;
   touch-action: none;
 }
 
-button:hover { background: var(--verde-escuro); }
+button:hover { background: var(--accent); color: var(--on-dark); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
-button.secundario { background: #e2e8f0; color: var(--texto); }
-button.secundario:hover { background: #cbd5e1; }
+button.secundario { background: var(--surface-alt); color: var(--text); }
+button.secundario:hover { background: var(--accent-soft); color: var(--text); }
 button.link {
   background: none;
-  color: var(--verde);
+  color: var(--accent);
   width: auto;
-  min-height: 44px;
+  min-height: 48px;
   margin: 0.25rem auto 0;
   padding: 0.5rem;
+  font-weight: 600;
   text-decoration: underline;
   display: block;
 }
+button.link:hover { background: none; color: var(--accent); opacity: .8; }
 button.link:disabled { opacity: 0.55; }
-button.pequeno-botao { width: auto; margin-top: 0; padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+button.pequeno-botao { width: auto; margin-top: 0; padding: 0.5rem 0.9rem; font-size: 0.9rem; }
 
 .linha-topo {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 12px;
 }
 .linha-topo h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #lista-salas { list-style: none; margin: 0; padding: 0; }
-#lista-salas li { border-top: 1px solid var(--borda); }
+#lista-salas li { border-top: 1px solid var(--border); }
 #lista-salas li:first-child { border-top: none; }
 button.item-sala {
   display: flex;
@@ -109,13 +152,14 @@ button.item-sala {
   width: 100%;
   min-height: 48px;
   margin-top: 0;
-  padding: 0.6rem 0;
+  padding: 0.6rem 0.25rem;
+  border-radius: 10px;
   background: none;
-  color: var(--texto);
+  color: var(--text);
   text-align: left;
   font-weight: 600;
 }
-button.item-sala:hover { background: none; opacity: 0.75; }
+button.item-sala:hover { background: var(--accent-soft); color: var(--text); }
 button.item-sala .cadeado { flex-shrink: 0; }
 button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -124,9 +168,10 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 12px;
 }
 .barra-sala button { width: auto; margin-top: 0; padding: 0.5rem 1rem; }
+#nome-sala { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dica { text-align: center; margin: 0.5rem 0; }
 
@@ -138,22 +183,41 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
   margin: 0.75rem 0 0;
   font-size: 0.9rem;
   cursor: pointer;
+  min-height: 48px;
 }
-.opcao-fone input { width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--verde); }
+.opcao-fone input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 
-/* Botão de falar: grande, na zona do polegar, embaixo. */
+/* Botão de falar: enorme, na zona do polegar, embaixo. Parado é cobre
+   (ação da marca); falando vira verde com anel — inconfundível com
+   alerta (âmbar) e erro (vermelho). */
 #btn-falar {
-  min-height: 96px;
+  min-height: 104px;
   border-radius: 999px;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 700;
-  background: var(--vermelho);
+  letter-spacing: .02em;
+  background: var(--accent-bright);
+  color: var(--on-accent);
+  box-shadow: var(--shadow);
   margin-top: auto;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-#btn-falar.falando { background: var(--verde); transform: scale(0.98); }
+#btn-falar:hover { background: var(--accent-bright); color: var(--on-accent); }
+#btn-falar.falando {
+  background: var(--ok);
+  color: #ffffff;
+  transform: scale(0.98);
+  box-shadow: 0 0 0 6px var(--ok-soft), var(--shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #btn-falar.falando { animation: pulso-falando 1.2s ease-in-out infinite; }
+  @keyframes pulso-falando {
+    0%, 100% { box-shadow: 0 0 0 4px var(--ok-soft), var(--shadow); }
+    50% { box-shadow: 0 0 0 10px var(--ok-soft), var(--shadow); }
+  }
+}
 
 #lista-usuarios { list-style: none; margin: 0; padding: 0; }
 #lista-usuarios li {
@@ -161,87 +225,119 @@ button.item-sala .nome { flex: 1; min-width: 0; overflow: hidden; text-overflow:
   align-items: center;
   gap: 0.75rem;
   padding: 0.6rem 0;
-  border-top: 1px solid var(--borda);
-  min-height: 44px;
+  border-top: 1px solid var(--border);
+  min-height: 48px;
 }
 #lista-usuarios li:first-child { border-top: none; }
 #lista-usuarios .bolinha {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--verde);
+  background: var(--ok);
   flex-shrink: 0;
 }
-#lista-usuarios li.falando .bolinha { background: var(--vermelho); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25); }
+#lista-usuarios li.falando .bolinha {
+  background: var(--ok);
+  box-shadow: 0 0 0 5px var(--ok-soft);
+}
 #lista-usuarios .nome { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#lista-usuarios .rotulo-falando { font-size: 0.85rem; color: var(--vermelho); font-weight: 700; }
-#lista-usuarios .rotulo-conexao { font-size: 0.8rem; color: var(--texto-suave); }
+#lista-usuarios .rotulo-falando { font-size: 0.85rem; color: var(--ok); font-weight: 700; }
+#lista-usuarios .rotulo-conexao {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem; letter-spacing: .04em; color: var(--dim);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
 
 #diagnostico { margin-top: 1rem; font-size: 0.85rem; }
-#diagnostico summary { cursor: pointer; min-height: 44px; }
+#diagnostico summary {
+  cursor: pointer; min-height: 48px;
+  display: flex; align-items: center;
+  font-weight: 600; color: var(--dim);
+}
 #diagnostico-texto {
   white-space: pre-wrap;
   word-break: break-word;
   text-align: left;
-  background: var(--cartao);
-  border: 1px solid var(--borda);
-  border-radius: var(--raio);
+  background: var(--graphite);
+  color: var(--on-dark);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 0.75rem;
-  font-size: 0.8rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.78rem;
 }
 
 #banner-erro {
   display: none;
-  background: #fef2f2;
-  border: 1px solid #fca5a5;
-  color: #991b1b;
-  border-radius: var(--raio);
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  color: var(--error-text);
+  border-radius: var(--radius);
   padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 12px;
 }
 #banner-erro.ativo { display: block; }
 
 #toast {
   position: fixed;
   left: 50%;
-  bottom: calc(1rem + env(safe-area-inset-bottom));
+  bottom: calc(1rem + var(--safe-b));
   transform: translateX(-50%);
-  background: var(--texto);
-  color: var(--cartao);
-  padding: 0.7rem 1rem;
+  background: var(--graphite);
+  color: var(--on-dark);
+  border: 1px solid var(--graphite-2);
+  padding: 0.7rem 1.1rem;
   border-radius: 999px;
   font-size: 0.9rem;
   display: none;
   z-index: 2000;
   max-width: 92vw;
   text-align: center;
+  box-shadow: var(--shadow);
 }
 
 #audios audio { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 
 .oculto { display: none !important; }
-.pequeno { font-size: 0.85rem; color: var(--texto-suave); }
+.pequeno { font-size: 0.85rem; color: var(--dim); }
 
-/* Tema escuro: segue o tema do celular. */
+/* Estado de conexão sempre visível, em chip como nos espaços:
+   ok verde, alerta âmbar, erro vermelho. */
+.status-rede {
+  align-self: flex-start;
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: var(--surface);
+  color: var(--dim);
+}
+.status-rede::before { content: "● "; }
+.status-rede.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+.status-rede.alerta { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.status-rede.erro { color: var(--error-text); background: var(--error-bg); border-color: var(--error-border); }
+#btn-copiar-diagnostico { min-height: 48px; }
+
+/* Tema escuro: segue o tema do celular (grafite Casium). */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --fundo: #052e16;
-    --cartao: #14532d;
-    --texto: #f0fdf4;
-    --texto-suave: #bbf7d0;
-    --borda: #166534;
+    --bg: #131315; --surface: #1c1c1f; --surface-alt: #232326;
+    --text: #ece9e2; --dim: #a9a49a; --border: #33322f;
+    --accent: #cf8a4b; --accent-bright: #e0a05e; --accent-soft: #3a2c1e;
+    --shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 24px rgb(0 0 0 / .3);
+    --ok: #7fb98e; --ok-soft: #22301f;
+    --warn: #e0a05e; --warn-soft: #38301c;
+    --danger: #f87171;
+    --error-bg: #2b1a17; --error-border: #6e3a32; --error-text: #f0c9c0;
+    --focus: #e0a05e;
   }
-  button.secundario { background: #166534; color: var(--texto); }
-  button.secundario:hover { background: #15803d; }
-  #banner-erro { background: #450a0a; border-color: #7f1d1d; color: #fecaca; }
-  #toast { background: #dcfce7; color: #052e16; }
+  #btn-falar.falando { background: #2f7d4f; color: #ffffff; }
+  #lista-usuarios .rotulo-falando { color: var(--ok); }
 }
-
-/* Estado de conexão sempre visível + diagnóstico copiável */
-.status-rede { margin: 0 0 0.75rem; font-weight: 600; }
-.status-rede::before { content: "● "; }
-.status-rede.ok { color: #16a34a; }
-.status-rede.alerta { color: #d97706; }
-.status-rede.erro { color: #dc2626; }
-#btn-copiar-diagnostico { min-height: 44px; }
