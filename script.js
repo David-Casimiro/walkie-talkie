@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-24.2";
+const VERSAO_APP = "2026-12-24.3";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -228,6 +228,11 @@ window.addEventListener("error", (e) => {
 const ERROS_AUTH = {
   "auth/invalid-email": "E-mail inválido. Confira e tente de novo.",
   "auth/invalid-credential": "E-mail ou senha incorretos.",
+  "auth/invalid-login-credentials": "E-mail ou senha incorretos.",
+  "auth/api-key-not-valid.-please-pass-a-valid-api-key.": "Chave do Firebase recusada. Avise o suporte.",
+  "auth/app-not-authorized": "App não autorizado no Firebase. Avise o suporte.",
+  "auth/unauthorized-domain": "Este endereço não está autorizado no Firebase. Avise o suporte.",
+  "auth/internal-error": "Erro interno do Firebase. Tente de novo em instantes.",
   "auth/user-not-found": "Não há conta com esse e-mail.",
   "auth/wrong-password": "Senha incorreta.",
   "auth/email-already-in-use": "Já existe uma conta com esse e-mail. Tente entrar.",
@@ -238,7 +243,8 @@ const ERROS_AUTH = {
   "auth/operation-not-allowed": "Login por e-mail/senha não está ativado. Avise o suporte.",
 };
 function traduzirErroAuth(err) {
-  return ERROS_AUTH[err?.code] || "Não foi possível concluir. Verifique os dados e tente de novo.";
+  return ERROS_AUTH[err?.code] ||
+    "Não foi possível concluir (" + (err?.code || "erro desconhecido") + "). Verifique os dados e tente de novo.";
 }
 
 function atualizarBotoesAuth() {
