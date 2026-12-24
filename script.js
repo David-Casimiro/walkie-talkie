@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-13.1";
+const VERSAO_APP = "2026-12-24.1";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -127,15 +127,52 @@ function mostrarTela(nome) {
 // nenhum listener é ligado — os botões ficam mortos, sem erro visível.
 let db = null;
 let auth = null;
-try {
-  if (typeof firebase === "undefined") throw new Error("SDK do Firebase não carregou.");
-  if (typeof firebaseConfig === "undefined") throw new Error("Configuração do Firebase ausente.");
-  firebase.initializeApp(firebaseConfig);
-  db = firebase.database();
-  auth = firebase.auth();
-} catch (err) {
-  console.error(err);
-  mostrarErro("Não foi possível iniciar o Firebase. Verifique a internet e recarregue a página.");
+const URLS_SDK_FIREBASE = [
+  "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js",
+  "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js",
+  "https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js",
+];
+
+function carregarScript(src) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Não carregou: " + src));
+    document.head.appendChild(script);
+  });
+}
+
+// Se o SDK ou a configuração falharem no primeiro carregamento (rede
+// instável, cache velho do PWA), tenta carregar de novo uma vez antes de
+// desistir — e o erro final mostra o motivo, nunca falha em silêncio.
+async function iniciarFirebase(tentativa = 0) {
+  try {
+    if (typeof firebase === "undefined") throw new Error("SDK do Firebase não carregou.");
+    if (typeof firebaseConfig === "undefined") throw new Error("Configuração do Firebase ausente.");
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    db = firebase.database();
+    auth = firebase.auth();
+    escutarConexaoBanco();
+    registrarAuth();
+    limparErro();
+  } catch (err) {
+    console.error(err);
+    if (tentativa === 0) {
+      registrarDiagnostico("FIREBASE", "Primeira tentativa falhou (" + err.message + "); tentando de novo.");
+      mostrarErro("Reconectando ao Firebase…");
+      try {
+        if (typeof firebase === "undefined") {
+          for (const url of URLS_SDK_FIREBASE) await carregarScript(url);
+        }
+        if (typeof firebaseConfig === "undefined") {
+          await carregarScript("./firebase-config.js?recarregar=" + Date.now());
+        }
+      } catch (erroCarga) { console.error(erroCarga); }
+      return iniciarFirebase(1);
+    }
+    mostrarErro("Não foi possível iniciar o Firebase (" + err.message + "). Verifique a internet e recarregue a página.");
+  }
 }
 // Estado de conexão sempre visível: separa "sem rede" de "voz quebrada".
 // .info/connected é o sinal do próprio banco (sinalização), não um palpite.
@@ -169,7 +206,10 @@ window.addEventListener("online", () => {
   limparErro();
   toast("Conexão restabelecida.");
 });
-if (db) {
+let escutandoBanco = false;
+function escutarConexaoBanco() {
+  if (!db || escutandoBanco) return;
+  escutandoBanco = true;
   db.ref(".info/connected").on("value", (snap) => {
     bancoConectado = snap.val() === true;
     registrarDiagnostico("REDE", bancoConectado ? "Banco conectado." : "Banco desconectado.");
@@ -177,6 +217,7 @@ if (db) {
   });
 }
 atualizarStatusRede();
+iniciarFirebase();
 // Erro inesperado (ex.: CDN fora do ar) aparece na tela, nunca em silêncio.
 window.addEventListener("error", (e) => {
   if (e?.message) mostrarErro("Erro: " + e.message);
@@ -277,8 +318,11 @@ async function carregarPerfil(user) {
   return nome;
 }
 
-// Registrado uma única vez, no nível superior.
-if (auth) {
+// Registrado uma única vez, assim que o Firebase inicia.
+let authRegistrado = false;
+function registrarAuth() {
+  if (!auth || authRegistrado) return;
+  authRegistrado = true;
   auth.onAuthStateChanged(async (user) => {
     if (user) {
       usuario = { uid: user.uid, name: "", room: "" };
