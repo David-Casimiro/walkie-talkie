@@ -23,7 +23,7 @@ const toastEl = $("toast");
 // --- Constantes ---
 // Versão mostrada no rodapé e trocada na presença: os dois celulares
 // precisam estar na mesma, senão o sinal de um quebra no outro.
-const VERSAO_APP = "2026-12-24.1";
+const VERSAO_APP = "2026-12-24.2";
 const TAMANHO_MAX_NOME = 30;
 const TAMANHO_MIN_SALA = 3;
 const TAMANHO_MAX_SALA = 40;
@@ -127,6 +127,7 @@ function mostrarTela(nome) {
 // nenhum listener é ligado — os botões ficam mortos, sem erro visível.
 let db = null;
 let auth = null;
+let authRegistrado = false;
 const URLS_SDK_FIREBASE = [
   "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js",
   "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js",
@@ -319,7 +320,6 @@ async function carregarPerfil(user) {
 }
 
 // Registrado uma única vez, assim que o Firebase inicia.
-let authRegistrado = false;
 function registrarAuth() {
   if (!auth || authRegistrado) return;
   authRegistrado = true;

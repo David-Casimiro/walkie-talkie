@@ -80,7 +80,7 @@ check('theme-color grafite no HTML', html.includes('content="#17171a"'));
 
 /* Versão nova + SW novo (aviso de versão diferente continua valendo) */
 check('firebase tenta de novo e mostra motivo', js.includes('iniciarFirebase(1)') && js.includes('err.message'));
-check('versão do app subiu', js.includes('VERSAO_APP = "2026-12-24.1"'));
+check('versão do app subiu', js.includes('VERSAO_APP = "2026-12-24.2"'));
 check('aviso de versão antiga preservado', js.includes('versão antiga'));
 check('service worker v3 com ícones novos no shell',
   sw.includes('walking-talking-v4') && sw.includes('icon-maskable.svg'));
